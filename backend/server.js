@@ -92,10 +92,13 @@ app.use('/api/sync', require('./routes/syncRoutes'));
 
 
 // Health check endpoint
+const mongoose = require('mongoose');
 app.get('/api/health', (req, res) => {
+  const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
   res.json({
     success: true,
     message: 'Student Planner API server is running smoothly!',
+    dbStatus: states[mongoose.connection.readyState] || 'unknown',
     timestamp: new Date(),
   });
 });
