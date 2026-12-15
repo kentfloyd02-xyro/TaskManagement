@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import QuickAddModal from '../tasks/QuickAddModal';
@@ -28,6 +28,31 @@ const AppLayout = () => {
     setIsQuickAddOpen(false);
     setRefreshTrigger((prev) => prev + 1);
   };
+
+  // Global cursor spotlight tracker for all .spotlight-card and .card-interactive surfaces
+  useEffect(() => {
+    let rafId = null;
+    const handlePointerMove = (e) => {
+      if (rafId) return;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const target = e.target?.closest?.('.spotlight-card, .card-interactive');
+        if (target) {
+          const rect = target.getBoundingClientRect();
+          target.style.setProperty('--mouse-x', `${clientX - rect.left}px`);
+          target.style.setProperty('--mouse-y', `${clientY - rect.top}px`);
+        }
+      });
+    };
+
+    document.addEventListener('pointermove', handlePointerMove, { passive: true });
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
     <div className="min-h-screen text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">

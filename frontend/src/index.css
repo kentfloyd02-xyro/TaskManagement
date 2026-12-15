@@ -10,7 +10,8 @@
     --border-subtle: rgba(148, 163, 184, 0.22);
     --border-hover: rgba(59, 130, 246, 0.35);
     --accent-primary: #2563eb;
-    --spotlight-glow: rgba(37, 99, 235, 0.08);
+    --spotlight-glow: rgba(37, 99, 235, 0.12);
+    --spotlight-border: rgba(59, 130, 246, 0.55);
     --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
   }
 
@@ -19,9 +20,10 @@
     --surface-elevated: #0d1322;
     --surface-glass: rgba(13, 19, 34, 0.72);
     --border-subtle: rgba(148, 163, 184, 0.12);
-    --border-hover: rgba(96, 165, 250, 0.32);
+    --border-hover: rgba(96, 165, 250, 0.38);
     --accent-primary: #3b82f6;
-    --spotlight-glow: rgba(96, 165, 250, 0.12);
+    --spotlight-glow: rgba(96, 165, 250, 0.19);
+    --spotlight-border: rgba(96, 165, 250, 0.7);
     --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.65);
   }
 }
@@ -58,9 +60,15 @@ html.dark body {
   box-shadow: var(--shadow-card);
 }
 
-/* Subtle Hover Spotlight Card (Linear / Vercel aesthetic) */
-.spotlight-card {
+/* Dual-Layer Interactive Spotlight Hover Card (Linear / Vercel / Stripe aesthetic) */
+.spotlight-card,
+.card-interactive {
   position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.spotlight-card {
   background: var(--surface-glass);
   backdrop-filter: blur(14px) saturate(135%);
   -webkit-backdrop-filter: blur(14px) saturate(135%);
@@ -69,21 +77,47 @@ html.dark body {
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
               border-color 0.22s ease,
               box-shadow 0.22s ease;
-  overflow: hidden;
 }
 
-.spotlight-card::before {
+/* Layer 1: Soft radial surface spotlight following the cursor */
+.spotlight-card::before,
+.card-interactive::before {
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: radial-gradient(
-    420px circle at var(--mouse-x, 50%) var(--mouse-y, 0%),
+    340px circle at var(--mouse-x, -400px) var(--mouse-y, -400px),
     var(--spotlight-glow),
     transparent 65%
   );
   opacity: 0;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.25s ease;
   pointer-events: none;
+  z-index: 1;
+}
+
+/* Layer 2: Luminous border rim spotlight around the hovered edge */
+.spotlight-card::after,
+.card-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  background: radial-gradient(
+    240px circle at var(--mouse-x, -400px) var(--mouse-y, -400px),
+    var(--spotlight-border),
+    transparent 65%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .spotlight-card:hover {
@@ -91,8 +125,24 @@ html.dark body {
   border-color: var(--border-hover);
 }
 
-.spotlight-card:hover::before {
+.spotlight-card:hover::before,
+.spotlight-card:hover::after,
+.card-interactive:hover::before,
+.card-interactive:hover::after {
   opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-card,
+  .card-interactive {
+    transition: none;
+  }
+  .spotlight-card::before,
+  .spotlight-card::after,
+  .card-interactive::before,
+  .card-interactive::after {
+    display: none;
+  }
 }
 
 /* Custom modern scrollbar */

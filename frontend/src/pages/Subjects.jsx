@@ -184,7 +184,7 @@ const Subjects = () => {
         {subjects.map((sub) => (
           <div
             key={sub._id}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4"
+            className="spotlight-card rounded-2xl p-5 flex flex-col justify-between space-y-4"
           >
             <div>
               <div className="flex items-center justify-between mb-3">

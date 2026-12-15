@@ -263,7 +263,7 @@ const Dashboard = () => {
       {/* Upcoming Submissions & Workflow Status Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Upcoming Deadlines */}
-        <div className="lg:col-span-2 bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-6 shadow-xs">
+        <div className="lg:col-span-2 spotlight-card rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <span className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600">

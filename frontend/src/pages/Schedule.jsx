@@ -245,7 +245,7 @@ const Schedule = () => {
           return (
             <div
               key={day}
-              className="bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 shadow-sm flex flex-col space-y-3"
+              className="spotlight-card rounded-2xl p-4 flex flex-col space-y-3"
             >
               {/* Day Header */}
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
