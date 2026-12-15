@@ -25,7 +25,7 @@ export const OfflineProvider = ({ children }) => {
   const triggerAutoSync = async () => {
     const hasToken =
       localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
-    if (!navigator.onLine || isSyncing || !hasToken) return;
+    if (!navigator.onLine || isSyncing || !hasToken || hasToken.startsWith('offline_token_')) return;
     setIsSyncing(true);
     try {
       await runBackgroundAutoSync();
@@ -124,7 +124,7 @@ export const OfflineProvider = ({ children }) => {
     // 4. Periodic background sync: checks every 15 seconds while online
     const interval = setInterval(() => {
       const token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
-      if (navigator.onLine && token && !isSyncing) {
+      if (navigator.onLine && token && !token.startsWith('offline_token_') && !isSyncing) {
         syncAllMongoDBDataToIndexedDB(api).catch(() => {});
       }
     }, 15000);

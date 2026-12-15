@@ -478,7 +478,7 @@ export const dbUpsertAndDeduplicate = async(storeName, incomingItems, naturalKey
  */
 export const syncAllMongoDBDataToIndexedDB = async(apiClient, currentUser = null) => {
     const token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
-    if (!navigator.onLine || !apiClient || !token) return null;
+    if (!navigator.onLine || !apiClient || !token || token.startsWith('offline_token_')) return null;
 
     try {
         let tasks = [];

@@ -34,16 +34,56 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [theme, setTheme] = useState(() => localStorage.getItem('student_theme') || 'dark');
 
+  // Helper: silently upgrade an offline_token_ session to a real JWT when server is reachable
+  const tryUpgradeOfflineToken = async (currentUserObj) => {
+    try {
+      const currentTok = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
+      if (!currentTok || !currentTok.startsWith('offline_token_') || !navigator.onLine) return false;
+
+      const email = currentUserObj?.email;
+      if (!email) return false;
+
+      const localRec = await dbGetUserByEmail(email);
+      if (!localRec || !localRec.password) return false;
+
+      const res = await api.post('/auth/login', {
+        email: localRec.email,
+        password: localRec.password,
+      });
+
+      if (res.data?.success && res.data?.token) {
+        const userData = res.data.user;
+        if (userData.email && userData.email.toLowerCase() === 'kentfloyd02@gmail.com') {
+          userData.role = 'admin';
+        }
+        localStorage.setItem('student_token', res.data.token);
+        localStorage.setItem('student_user', JSON.stringify(userData));
+        sessionStorage.setItem('student_token', res.data.token);
+        sessionStorage.setItem('student_user', JSON.stringify(userData));
+        setToken(res.data.token);
+        setUser(userData);
+        syncAllMongoDBDataToIndexedDB(api, userData).catch(() => {});
+        return true;
+      }
+    } catch (e) {
+      // Server still unreachable or credentials mismatch — keep offline session intact
+    }
+    return false;
+  };
+
   // Initialize IndexedDB and automatically sync all MongoDB data with zero duplicates
   useEffect(() => {
     // 1. Ensure IndexedDB is initialized and pre-seeded
     openDB().catch((err) => console.warn('IndexedDB initialization notice:', err));
 
     // 2. Fetch and sync ALL collections from MongoDB to IndexedDB (Tasks, Schedules, Subjects, Reviewers, Users)
-    const syncAllData = () => {
-      if (navigator.onLine && token && user) {
-        syncAllMongoDBDataToIndexedDB(api, user).catch(() => {});
+    const syncAllData = async () => {
+      if (!navigator.onLine || !token || !user) return;
+      if (token.startsWith('offline_token_')) {
+        await tryUpgradeOfflineToken(user);
+        return;
       }
+      syncAllMongoDBDataToIndexedDB(api, user).catch(() => {});
     };
 
     if (token && user) {
@@ -69,16 +109,22 @@ export const AuthProvider = ({ children }) => {
     const verifyUser = async () => {
       const activeToken = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
       if (activeToken) {
-        // If offline, trust local saved session / IndexedDB
-        if (!navigator.onLine) {
+        // If offline OR using an offline IndexedDB session token, trust local saved session first
+        if (!navigator.onLine || activeToken.startsWith('offline_token_')) {
+          let parsedUser = null;
           const cachedUser =
             localStorage.getItem('student_user') || sessionStorage.getItem('student_user');
           if (cachedUser) {
             try {
-              setUser(JSON.parse(cachedUser));
+              parsedUser = JSON.parse(cachedUser);
+              setUser(parsedUser);
             } catch (e) {}
           }
           setLoading(false);
+          // If online with an offline token, silently upgrade to real JWT in the background
+          if (navigator.onLine && activeToken.startsWith('offline_token_') && parsedUser) {
+            tryUpgradeOfflineToken(parsedUser).catch(() => {});
+          }
           return;
         }
 
@@ -92,11 +138,8 @@ export const AuthProvider = ({ children }) => {
             setUser(userData);
             dbSaveUser(userData).catch(() => {});
 
-            if (localStorage.getItem('student_token')) {
-              localStorage.setItem('student_user', JSON.stringify(userData));
-            } else if (sessionStorage.getItem('student_token')) {
-              sessionStorage.setItem('student_user', JSON.stringify(userData));
-            }
+            localStorage.setItem('student_user', JSON.stringify(userData));
+            sessionStorage.setItem('student_user', JSON.stringify(userData));
             if (userData.themePreference) {
               setTheme(userData.themePreference);
             }
@@ -104,8 +147,15 @@ export const AuthProvider = ({ children }) => {
             syncAllMongoDBDataToIndexedDB(api, userData).catch(() => {});
           }
         } catch (err) {
-          // If 401 Unauthorized specifically, log out. If network error, keep offline session!
-          if (err.response && err.response.status === 401) {
+          // Only log out on genuine 401 if token hasn't been replaced by a newer login
+          const currentStoredToken =
+            localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
+          if (
+            err.response &&
+            err.response.status === 401 &&
+            currentStoredToken === activeToken &&
+            !activeToken.startsWith('offline_token_')
+          ) {
             console.error('Session verify unauthorized, logging out');
             logout();
           } else {
@@ -187,9 +237,10 @@ export const AuthProvider = ({ children }) => {
       sessionStorage.removeItem('student_token');
       sessionStorage.removeItem('student_user');
 
-      const storage = rememberMe ? localStorage : sessionStorage;
-      storage.setItem('student_token', dummyToken);
-      storage.setItem('student_user', JSON.stringify(localUser));
+      localStorage.setItem('student_token', dummyToken);
+      localStorage.setItem('student_user', JSON.stringify(localUser));
+      sessionStorage.setItem('student_token', dummyToken);
+      sessionStorage.setItem('student_user', JSON.stringify(localUser));
 
       setToken(dummyToken);
       setUser(localUser);

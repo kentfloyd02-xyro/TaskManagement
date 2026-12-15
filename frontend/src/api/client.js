@@ -16,11 +16,83 @@ const getCurrentUser = () => {
   }
 };
 
-// Request interceptor to inject JWT bearer token
+// Helper to check if current token is an offline IndexedDB session token
+const isOfflineToken = (token) => typeof token === 'string' && token.startsWith('offline_token_');
+
+// Public routes that are allowed to hit the server even with an offline token
+const isPublicEndpoint = (url = '') =>
+  url.startsWith('/auth/login') ||
+  url.startsWith('/auth/register') ||
+  url.startsWith('/auth/offline-accounts') ||
+  url.startsWith('/auth/forgot-password') ||
+  url.startsWith('/auth/reset-password') ||
+  url.startsWith('/health');
+
+// Request interceptor to inject JWT bearer token (and prevent offline_token from triggering 401 logouts)
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
-    if (token) {
+    const url = config.url || '';
+
+    // If user is in an offline session and calling a protected endpoint,
+    // serve directly from IndexedDB without sending a fake token to the server.
+    if (isOfflineToken(token) && !isPublicEndpoint(url)) {
+      config.adapter = async () => {
+        const currentUser = getCurrentUser();
+        const method = (config.method || 'get').toUpperCase();
+
+        if (method === 'GET') {
+          const offlineRes = await handleOfflineGet(url, currentUser);
+          if (offlineRes) {
+            return {
+              ...offlineRes,
+              status: 200,
+              statusText: 'OK (Offline Session)',
+              headers: {},
+              config,
+            };
+          }
+          // Safe empty fallback for non-cached secondary endpoints (e.g., announcements, chatbot)
+          return {
+            data: { success: true, data: [], isOffline: true },
+            status: 200,
+            statusText: 'OK (Offline Empty Fallback)',
+            headers: {},
+            config,
+          };
+        }
+
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+          let payload = config.data;
+          if (typeof payload === 'string') {
+            try {
+              payload = JSON.parse(payload);
+            } catch (e) {}
+          }
+          const offlineRes = await handleOfflineMutation(method, url, payload, currentUser);
+          if (offlineRes) {
+            return {
+              ...offlineRes,
+              status: 200,
+              statusText: 'OK (Offline Mutation)',
+              headers: {},
+              config,
+            };
+          }
+        }
+
+        return {
+          data: { success: false, message: 'Offline mode: feature requires internet connection.', isOffline: true },
+          status: 200,
+          statusText: 'OK (Offline Notice)',
+          headers: {},
+          config,
+        };
+      };
+      return config;
+    }
+
+    if (token && !isOfflineToken(token)) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -70,14 +142,27 @@ api.interceptors.response.use(
   async (error) => {
     const config = error.config;
 
-    // Handle 401 Unauthorized
+    // Handle 401 Unauthorized safely
     if (error.response && error.response.status === 401) {
-      localStorage.removeItem('student_token');
-      localStorage.removeItem('student_user');
-      sessionStorage.removeItem('student_token');
-      sessionStorage.removeItem('student_user');
-      if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
-        window.location.href = '/login';
+      const reqUrl = config?.url || '';
+      const activeToken = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
+      const sentAuthHeader = config?.headers?.Authorization || '';
+      const sentToken = sentAuthHeader.startsWith('Bearer ') ? sentAuthHeader.slice(7) : '';
+
+      // 1. Do not clear session if the 401 came from login/register endpoints
+      // 2. Do not log out if user is currently using an offline IndexedDB session
+      // 3. Do not let a stale/outdated request wipe out a newly logged-in session token
+      const isAuthAction = reqUrl.startsWith('/auth/login') || reqUrl.startsWith('/auth/register');
+      const isStaleRequest = activeToken && sentToken && activeToken !== sentToken;
+
+      if (!isAuthAction && !isOfflineToken(activeToken) && !isStaleRequest) {
+        localStorage.removeItem('student_token');
+        localStorage.removeItem('student_user');
+        sessionStorage.removeItem('student_token');
+        sessionStorage.removeItem('student_user');
+        if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+          window.location.href = '/login';
+        }
       }
       return Promise.reject(error);
     }
