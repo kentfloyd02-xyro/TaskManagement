@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const ClassSchedule = require('../models/ClassSchedule');
 const { sendNotificationToUser } = require('./pushService');
 
@@ -20,6 +21,9 @@ let lastPurgeDate = '';
  */
 async function checkAndDispatchClassAlerts(io = null) {
   try {
+    // Skip quietly if MongoDB is not yet connected
+    if (mongoose.connection.readyState !== 1) return;
+
     const now = new Date();
     const todayStr = now.toISOString().split('T')[0];
 
