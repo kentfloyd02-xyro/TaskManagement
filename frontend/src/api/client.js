@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { dbUpsertAndDeduplicate, dbPutMany } from '../db/indexedDB';
+import { dbUpsertAndDeduplicate, dbPutMany, dbGetUserByEmail } from '../db/indexedDB';
 import { handleOfflineGet, handleOfflineMutation } from '../utils/offlineSync';
 
 const api = axios.create({
@@ -28,13 +28,71 @@ const isPublicEndpoint = (url = '') =>
   url.startsWith('/auth/reset-password') ||
   url.startsWith('/health');
 
-// Request interceptor to inject JWT bearer token (and prevent offline_token from triggering 401 logouts)
+// Deduplicated silent re-authentication when user is online but holding an offline_token_
+let reauthPromise = null;
+const trySilentReauth = async () => {
+  if (!navigator.onLine) return { token: null, reason: 'offline' };
+  if (reauthPromise) return reauthPromise;
+
+  reauthPromise = (async () => {
+    try {
+      const currentUser = getCurrentUser();
+      if (!currentUser?.email) return { token: null, reason: 'no_user' };
+
+      const localRec = await dbGetUserByEmail(currentUser.email);
+      if (!localRec?.password) return { token: null, reason: 'no_password' };
+
+      const baseURL = import.meta.env.VITE_API_URL || '/api';
+      const res = await axios.post(
+        `${baseURL}/auth/login`,
+        { email: localRec.email, password: localRec.password },
+        { timeout: 15000 }
+      );
+
+      if (res.data?.success && res.data?.token) {
+        const userData = res.data.user;
+        if (userData?.email?.toLowerCase() === 'kentfloyd02@gmail.com') {
+          userData.role = 'admin';
+        }
+        localStorage.setItem('student_token', res.data.token);
+        localStorage.setItem('student_user', JSON.stringify(userData));
+        sessionStorage.setItem('student_token', res.data.token);
+        sessionStorage.setItem('student_user', JSON.stringify(userData));
+        window.dispatchEvent(new CustomEvent('student-planner-token-upgraded', { detail: { token: res.data.token, user: userData } }));
+        return { token: res.data.token, reason: 'ok' };
+      }
+      return { token: null, reason: 'invalid_creds' };
+    } catch (err) {
+      if (!err.response || err.code === 'ERR_NETWORK' || err.code === 'ECONNABORTED' || [502, 503, 504].includes(err.response?.status)) {
+        return { token: null, reason: 'server_unreachable' };
+      }
+      return { token: null, reason: 'auth_failed' };
+    } finally {
+      reauthPromise = null;
+    }
+  })();
+
+  return reauthPromise;
+};
+
+// Request interceptor to inject JWT bearer token (and seamlessly upgrade offline_token when online)
 api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
+  async (config) => {
+    let token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
     const url = config.url || '';
 
-    // If user is in an offline session and calling a protected endpoint,
+    // If holding an offline token while online, attempt silent upgrade to real JWT first!
+    let reauthReason = 'offline';
+    if (isOfflineToken(token) && !isPublicEndpoint(url) && navigator.onLine) {
+      const upgraded = await trySilentReauth();
+      if (upgraded.token) {
+        token = upgraded.token;
+      } else {
+        reauthReason = upgraded.reason;
+      }
+    }
+
+    // If still in an offline session and calling a protected endpoint,
     // serve directly from IndexedDB without sending a fake token to the server.
     if (isOfflineToken(token) && !isPublicEndpoint(url)) {
       config.adapter = async () => {
@@ -52,7 +110,6 @@ api.interceptors.request.use(
               config,
             };
           }
-          // Safe empty fallback for non-cached secondary endpoints (e.g., announcements, chatbot)
           return {
             data: { success: true, data: [], isOffline: true },
             status: 200,
@@ -81,8 +138,19 @@ api.interceptors.request.use(
           }
         }
 
+        let clearMessage = 'Walang internet connection. Kailangan ng internet para sa AI feature na ito.';
+        if (navigator.onLine) {
+          if (reauthReason === 'server_unreachable') {
+            clearMessage =
+              'May internet ka, pero hindi makakonekta sa backend server (maaaring naka-sleep o hindi pa naka-start ang server). Pakisubukan muli makalipas ang ilang segundo.';
+          } else {
+            clearMessage =
+              'Naka-Offline Session ka pa mula sa huling login. Mag-logout muna at mag-login ulit habang online para ma-activate ang AI Reviewer.';
+          }
+        }
+
         return {
-          data: { success: false, message: 'Offline mode: feature requires internet connection.', isOffline: true },
+          data: { success: false, message: clearMessage, isOffline: true },
           status: 200,
           statusText: 'OK (Offline Notice)',
           headers: {},

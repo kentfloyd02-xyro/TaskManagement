@@ -89,8 +89,16 @@ export const AuthProvider = ({ children }) => {
     if (token && user) {
       syncAllData();
     }
+    const handleTokenUpgraded = (e) => {
+      if (e.detail?.token) setToken(e.detail.token);
+      if (e.detail?.user) setUser(e.detail.user);
+    };
     window.addEventListener('online', syncAllData);
-    return () => window.removeEventListener('online', syncAllData);
+    window.addEventListener('student-planner-token-upgraded', handleTokenUpgraded);
+    return () => {
+      window.removeEventListener('online', syncAllData);
+      window.removeEventListener('student-planner-token-upgraded', handleTokenUpgraded);
+    };
   }, [user?._id, token]);
 
   // Apply theme class to <html> element
