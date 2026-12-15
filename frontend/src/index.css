@@ -4,8 +4,25 @@
 
 @layer base {
   :root {
-    --color-bg-light: #f8fafc;
-    --color-bg-dark: #090d16;
+    --surface-base: #f8fafc;
+    --surface-elevated: #ffffff;
+    --surface-glass: rgba(255, 255, 255, 0.78);
+    --border-subtle: rgba(148, 163, 184, 0.22);
+    --border-hover: rgba(59, 130, 246, 0.35);
+    --accent-primary: #2563eb;
+    --spotlight-glow: rgba(37, 99, 235, 0.08);
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+  }
+
+  html.dark {
+    --surface-base: #070b14;
+    --surface-elevated: #0d1322;
+    --surface-glass: rgba(13, 19, 34, 0.72);
+    --border-subtle: rgba(148, 163, 184, 0.12);
+    --border-hover: rgba(96, 165, 250, 0.32);
+    --accent-primary: #3b82f6;
+    --spotlight-glow: rgba(96, 165, 250, 0.12);
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.65);
   }
 }
 
@@ -14,28 +31,68 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #f8fafc;
+  background-color: var(--surface-base);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(59, 130, 246, 0.06), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(99, 102, 241, 0.05), transparent);
+  background-attachment: fixed;
   color: #0f172a;
 }
 
 html.dark body {
-  background-color: #090d16;
+  background-color: var(--surface-base);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(59, 130, 246, 0.11), transparent),
+    radial-gradient(ellipse 50% 40% at 90% 10%, rgba(99, 102, 241, 0.08), transparent);
+  background-attachment: fixed;
   color: #f1f5f9;
 }
 
-/* Glassmorphism utility classes */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+/* Restrained SaaS Glassmorphism */
+.glass-panel,
+.glass-surface {
+  background: var(--surface-glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
 }
 
-html.dark .glass-panel {
-  background: rgba(15, 23, 42, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(30, 41, 59, 0.8);
+/* Subtle Hover Spotlight Card (Linear / Vercel aesthetic) */
+.spotlight-card {
+  position: relative;
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.22s ease,
+              box-shadow 0.22s ease;
+  overflow: hidden;
+}
+
+.spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    420px circle at var(--mouse-x, 50%) var(--mouse-y, 0%),
+    var(--spotlight-glow),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+.spotlight-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
 }
 
 /* Custom modern scrollbar */

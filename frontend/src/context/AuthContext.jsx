@@ -188,7 +188,8 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password, rememberMe = false) => {
     const cleanEmail = email.trim().toLowerCase();
 
-    // 1. Try Online Login first if navigator is online
+    // 1. STRICT ONLINE MODE: When internet is detected, ALWAYS authenticate against the online server.
+    // Never silently trap an online user in Offline Mode.
     if (navigator.onLine) {
       try {
         const res = await api.post('/auth/login', { email: cleanEmail, password });
@@ -226,16 +227,22 @@ export const AuthProvider = ({ children }) => {
           return res.data;
         }
       } catch (err) {
-        // If wrong credentials 400/401 from server, bubble up error
         if (err.response && [400, 401, 404].includes(err.response.status)) {
           throw err;
         }
-        // If server 502/503 or network failure, fall down to IndexedDB offline login!
-        console.warn('Server unreachable during login, attempting IndexedDB offline auth...', err);
+        throw {
+          response: {
+            data: {
+              message:
+                err.response?.data?.message ||
+                'Hindi makakonekta sa server ngayon (maaaring nagwa-warm up ang server). Pakisubukan muli makalipas ang ilang segundo.',
+            },
+          },
+        };
       }
     }
 
-    // 2. OFFLINE INDEXEDDB LOGIN FALLBACK
+    // 2. STRICT OFFLINE MODE: Only activates when browser is actually offline (!navigator.onLine)
     const localUser = await dbVerifyOfflineCredentials(cleanEmail, password);
     if (localUser) {
       const dummyToken = `offline_token_${Date.now()}`;

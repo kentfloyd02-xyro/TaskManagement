@@ -75,15 +75,17 @@ const trySilentReauth = async () => {
   return reauthPromise;
 };
 
-// Request interceptor to inject JWT bearer token (and seamlessly upgrade offline_token when online)
+// Request interceptor: STRICT Online vs Offline workflow
+// Offline Mode ONLY activates when `!navigator.onLine` (browser actually offline).
 api.interceptors.request.use(
   async (config) => {
     let token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
     const url = config.url || '';
 
-    // If holding an offline token while online, attempt silent upgrade to real JWT first!
-    let reauthReason = 'offline';
-    if (isOfflineToken(token) && !isPublicEndpoint(url) && navigator.onLine) {
+    // 1. ONLINE WORKFLOW: If user is online and still holds an old offline_token_,
+    // automatically upgrade it to a real JWT token before sending the request.
+    let reauthReason = 'ok';
+    if (navigator.onLine && isOfflineToken(token) && !isPublicEndpoint(url)) {
       const upgraded = await trySilentReauth();
       if (upgraded.token) {
         token = upgraded.token;
@@ -92,67 +94,86 @@ api.interceptors.request.use(
       }
     }
 
-    // If still in an offline session and calling a protected endpoint,
-    // serve directly from IndexedDB without sending a fake token to the server.
-    if (isOfflineToken(token) && !isPublicEndpoint(url)) {
+    // 2. STRICT OFFLINE WORKFLOW: Only activate Offline IndexedDB adapter when `!navigator.onLine`
+    // (or if an un-upgradable offline_token_ would otherwise trigger a 401 loop).
+    if ((!navigator.onLine || isOfflineToken(token)) && !isPublicEndpoint(url)) {
       config.adapter = async () => {
         const currentUser = getCurrentUser();
         const method = (config.method || 'get').toUpperCase();
 
-        if (method === 'GET') {
-          const offlineRes = await handleOfflineGet(url, currentUser);
-          if (offlineRes) {
+        // If actually offline, serve cached data & queue mutations cleanly
+        if (!navigator.onLine) {
+          if (method === 'GET') {
+            const offlineRes = await handleOfflineGet(url, currentUser);
+            if (offlineRes) {
+              return {
+                ...offlineRes,
+                status: 200,
+                statusText: 'OK (Offline Mode)',
+                headers: {},
+                config,
+              };
+            }
             return {
-              ...offlineRes,
+              data: { success: true, data: [], isOffline: true },
               status: 200,
-              statusText: 'OK (Offline Session)',
+              statusText: 'OK (Offline Empty Fallback)',
               headers: {},
               config,
             };
           }
+
+          if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+            let payload = config.data;
+            if (typeof payload === 'string') {
+              try {
+                payload = JSON.parse(payload);
+              } catch (e) {}
+            }
+            const offlineRes = await handleOfflineMutation(method, url, payload, currentUser);
+            if (offlineRes) {
+              return {
+                ...offlineRes,
+                status: 200,
+                statusText: 'OK (Offline Queued)',
+                headers: {},
+                config,
+              };
+            }
+          }
+
           return {
-            data: { success: true, data: [], isOffline: true },
+            data: {
+              success: false,
+              message: 'Walang internet connection. Kailangan ng internet para sa AI feature na ito.',
+              isOffline: true,
+            },
             status: 200,
-            statusText: 'OK (Offline Empty Fallback)',
+            statusText: 'OK (Offline Notice)',
             headers: {},
             config,
           };
         }
 
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-          let payload = config.data;
-          if (typeof payload === 'string') {
-            try {
-              payload = JSON.parse(payload);
-            } catch (e) {}
-          }
-          const offlineRes = await handleOfflineMutation(method, url, payload, currentUser);
+        // Online, but stuck on an old offline_token_ that couldn't auto-upgrade:
+        // Allow local reads, but give a clear online server/re-login message for AI/online mutations.
+        if (method === 'GET') {
+          const offlineRes = await handleOfflineGet(url, currentUser);
           if (offlineRes) {
-            return {
-              ...offlineRes,
-              status: 200,
-              statusText: 'OK (Offline Mutation)',
-              headers: {},
-              config,
-            };
+            return { ...offlineRes, status: 200, statusText: 'OK (Cached)', headers: {}, config };
           }
+          return { data: { success: true, data: [] }, status: 200, statusText: 'OK', headers: {}, config };
         }
 
-        let clearMessage = 'Walang internet connection. Kailangan ng internet para sa AI feature na ito.';
-        if (navigator.onLine) {
-          if (reauthReason === 'server_unreachable') {
-            clearMessage =
-              'May internet ka, pero hindi makakonekta sa backend server (maaaring naka-sleep o hindi pa naka-start ang server). Pakisubukan muli makalipas ang ilang segundo.';
-          } else {
-            clearMessage =
-              'Naka-Offline Session ka pa mula sa huling login. Mag-logout muna at mag-login ulit habang online para ma-activate ang AI Reviewer.';
-          }
-        }
+        const msg =
+          reauthReason === 'server_unreachable'
+            ? 'Hindi makakonekta sa backend server (maaaring nagwa-warm up pa). Pakisubukan muli makalipas ang ilang segundo.'
+            : 'Kailangang i-refresh ang iyong online session. Mag-logout muna at mag-login ulit habang online.';
 
         return {
-          data: { success: false, message: clearMessage, isOffline: true },
+          data: { success: false, message: msg },
           status: 200,
-          statusText: 'OK (Offline Notice)',
+          statusText: 'OK (Session Notice)',
           headers: {},
           config,
         };
@@ -235,15 +256,10 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Check if network error, timeout, server 502/503/504, or offline
-    const isNetworkOrServerError =
-      !error.response ||
-      error.code === 'ERR_NETWORK' ||
-      error.code === 'ECONNABORTED' ||
-      [502, 503, 504].includes(error.response?.status) ||
-      !navigator.onLine;
+    // STRICT OFFLINE FALLBACK: Only fall back to IndexedDB when actually offline (!navigator.onLine)
+    const isActuallyOffline = !navigator.onLine;
 
-    if (isNetworkOrServerError && config) {
+    if (isActuallyOffline && config) {
       const currentUser = getCurrentUser();
       const method = (config.method || 'get').toUpperCase();
       const url = config.url || '';

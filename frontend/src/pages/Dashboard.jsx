@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
 import UserAvatar from '../components/common/UserAvatar';
 import AcademicPeriodBars from '../components/tasks/AcademicPeriodBars';
 import TaskDetailModal from '../components/tasks/TaskDetailModal';
@@ -21,7 +22,14 @@ import { format } from 'date-fns';
 
 const Dashboard = () => {
   const { user } = useAuth();
+  const { isOnline } = useOffline();
   const { refreshTrigger, triggerRefresh } = useOutletContext();
+
+  const handleSpotlightMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+  };
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -134,13 +142,16 @@ const Dashboard = () => {
         </div>
       )}
 
-      {/* Top Banner Header with User Avatar */}
-      <div className="bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-transparent p-5 sm:p-6 rounded-3xl border border-blue-500/20 backdrop-blur-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 shadow-xs">
+      {/* Top Banner Header with User Avatar & Live Connection Status */}
+      <div
+        onMouseMove={handleSpotlightMove}
+        className="spotlight-card p-5 sm:p-6 rounded-3xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5"
+      >
         <div className="flex items-center gap-4">
-          <UserAvatar user={user} size="xl" className="ring-4 ring-white dark:ring-slate-800 shadow-md" />
+          <UserAvatar user={user} size="xl" className="ring-4 ring-white/80 dark:ring-slate-800/90 shadow-lg" />
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-500/12 border border-blue-500/20 text-blue-600 dark:text-blue-400">
                 {user?.yearLevel || 'College Student'}
               </span>
               <span className="text-xs font-medium text-slate-400 dark:text-slate-500">•</span>
@@ -149,12 +160,28 @@ const Dashboard = () => {
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Welcome back, {user?.name ? user.name.split(' ')[0] : 'Student'}! 👋
+              Welcome back, {user?.name ? user.name.split(' ')[0] : 'Student'}!
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
               Monitor term milestones, upcoming assignment deadlines, and course workloads.
             </p>
           </div>
+        </div>
+
+        {/* Live Mode Indicator Pill */}
+        <div
+          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border shrink-0 transition-colors ${
+            isOnline
+              ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+              : 'bg-amber-500/12 border-amber-500/30 text-amber-700 dark:text-amber-300'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              isOnline ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]' : 'bg-amber-500 animate-pulse'
+            }`}
+          />
+          <span>{isOnline ? 'Online • Cloud Synced' : 'Offline Mode • IndexedDB'}</span>
         </div>
       </div>
 
@@ -166,58 +193,70 @@ const Dashboard = () => {
 
       {/* Key Metric Quick Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl shadow-xs card-interactive animate-fade-in-up stagger-1">
+        <div
+          onMouseMove={handleSpotlightMove}
+          className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-1"
+        >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider">Active Tasks</span>
-            <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 transition-transform hover:scale-110">
+            <div className="p-1.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
               <CheckCircle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white">
+          <div className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             {summary?.statusCounts?.totalActive || 0}
           </div>
-          <div className="text-xs text-slate-400 font-medium mt-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
             {summary?.statusCounts?.Completed || 0} marked completed
           </div>
         </div>
 
-        <div className="bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl shadow-xs card-interactive animate-fade-in-up stagger-2">
+        <div
+          onMouseMove={handleSpotlightMove}
+          className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-2"
+        >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider">Urgent & High</span>
-            <div className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 transition-transform hover:scale-110">
+            <div className="p-1.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-rose-600 dark:text-rose-400">
+          <div className="text-2xl md:text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
             {(summary?.priorityCounts?.Urgent || 0) + (summary?.priorityCounts?.High || 0)}
           </div>
-          <div className="text-xs text-slate-400 font-medium mt-1">Immediate focus needed</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Immediate focus needed</div>
         </div>
 
-        <div className="bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl shadow-xs card-interactive animate-fade-in-up stagger-3">
+        <div
+          onMouseMove={handleSpotlightMove}
+          className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-3"
+        >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider">Enrolled Subjects</span>
-            <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 transition-transform hover:scale-110">
+            <div className="p-1.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
               <BookOpen className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white">
+          <div className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             {summary?.totalSubjects || 0}
           </div>
-          <div className="text-xs text-slate-400 font-medium mt-1">Courses this semester</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Courses this semester</div>
         </div>
 
-        <div className="bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 p-5 rounded-2xl shadow-xs card-interactive animate-fade-in-up stagger-4">
+        <div
+          onMouseMove={handleSpotlightMove}
+          className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-4"
+        >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider">Overdue</span>
-            <div className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 transition-transform hover:scale-110">
+            <div className="p-1.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className={`text-2xl md:text-3xl font-black ${summary?.overdueCount > 0 ? 'text-amber-500' : 'text-slate-900 dark:text-white'}`}>
+          <div className={`text-2xl md:text-3xl font-black tracking-tight ${summary?.overdueCount > 0 ? 'text-amber-500' : 'text-slate-900 dark:text-white'}`}>
             {summary?.overdueCount || 0}
           </div>
-          <div className="text-xs text-slate-400 font-medium mt-1">Past due submissions</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Past due submissions</div>
         </div>
       </div>
 
