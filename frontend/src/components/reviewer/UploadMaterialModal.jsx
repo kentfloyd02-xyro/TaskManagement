@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import client from '../../api/client';
 import {
   Upload,
@@ -6,19 +6,29 @@ import {
   FileText,
   Clock,
   Sparkles,
-  HelpCircle,
   CheckCircle2,
   AlertCircle,
   Loader2,
   Minus,
+  Trash2,
+  Layers,
+  RotateCcw,
 } from 'lucide-react';
 import { useGlobalTasks } from '../../context/GlobalTaskContext';
+
+const MAX_CONCURRENCY = 2;
+
+const cleanFileNameToSubject = (name = '') =>
+  name
+    .replace(/\.[^/.]+$/, '')
+    .replace(/[-_]+/g, ' ')
+    .trim()
+    .slice(0, 40);
 
 const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'quiz' }) => {
   const { reviewerTask, setReviewerTask, triggerIsland } = useGlobalTasks();
 
-  const [file, setFile] = useState(null);
-  const [subject, setSubject] = useState('');
+  const [fileItems, setFileItems] = useState([]); // [{ id, file, subject, status, message, data }]
   const [category, setCategory] = useState(initialCategory);
   const [questionCount, setQuestionCount] = useState(10);
   const [questionType, setQuestionType] = useState('multiple_choice');
@@ -26,10 +36,10 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
   const [timerMinutes, setTimerMinutes] = useState(15);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [resultPopup, setResultPopup] = useState(null); // { type: 'success' | 'error', title, message, data }
-  const formRef = React.useRef(null);
+  const [resultPopup, setResultPopup] = useState(null); // { type: 'success' | 'partial' | 'error', title, message, items, firstSuccess }
+  const formRef = useRef(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (reviewerTask.category) {
       setCategory(reviewerTask.category);
     }
@@ -38,15 +48,33 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
   if (!isOpen || reviewerTask.isMinimized) return null;
 
   const handleFileChange = (e) => {
-    const selected = e.target.files?.[0];
-    if (selected) {
-      setFile(selected);
-      setError('');
-      if (!subject) {
-        const cleanName = selected.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-        setSubject(cleanName.slice(0, 30));
-      }
-    }
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0) return;
+
+    const newEntries = selectedFiles.map((f, idx) => ({
+      id: `f_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      file: f,
+      subject: cleanFileNameToSubject(f.name),
+      status: 'idle', // idle | queued | generating | success | error
+      message: '',
+      data: null,
+    }));
+
+    setFileItems((prev) => [...prev, ...newEntries]);
+    setError('');
+    // Reset input value so user can select the same file again if needed
+    e.target.value = '';
+  };
+
+  const handleRemoveFile = (id) => {
+    if (loading) return;
+    setFileItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleUpdateSubject = (id, value) => {
+    setFileItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, subject: value } : item))
+    );
   };
 
   const handleMinimize = () => {
@@ -55,8 +83,11 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
       isOpen: true,
       isMinimized: true,
       generating: loading,
-      file,
-      subject,
+      file: fileItems[0]?.file || null,
+      subject:
+        fileItems.length > 1
+          ? `${fileItems.length} Files Batch`
+          : fileItems[0]?.subject || '',
     }));
   };
 
@@ -78,6 +109,7 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
       type: 'error',
       title: 'Generation Failed',
       message: msg,
+      items: [],
     });
     setReviewerTask((prev) => ({
       ...prev,
@@ -96,103 +128,222 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!file) {
-      showFailurePopup('Pumili muna ng file na ia-upload (.pdf, .docx, .pptx, o .txt).');
-      return;
-    }
-    if (!subject.trim()) {
-      showFailurePopup('Ilagay muna ang Subject / Course Name bago mag-generate.');
-      return;
-    }
-
-    if (!navigator.onLine) {
-      showFailurePopup('Nangangailangan ng Internet connection ang pag-upload at pag-generate ng AI questions gamit ang Gemini.');
-      return;
-    }
-
+  const runBatchGeneration = async (targetItems) => {
     setLoading(true);
     setError('');
     setResultPopup(null);
 
-    // Update global reviewer state for background tracking
+    const total = targetItems.length;
+    const targetIds = new Set(targetItems.map((i) => i.id));
+
+    // Mark target items as queued
+    setFileItems((prev) =>
+      prev.map((item) =>
+        targetIds.has(item.id)
+          ? { ...item, status: 'queued', message: 'Waiting in queue...' }
+          : item
+      )
+    );
+
     setReviewerTask((prev) => ({
       ...prev,
       isOpen: true,
       generating: true,
-      file,
-      subject: subject.trim(),
+      file: targetItems[0]?.file || null,
+      subject: total > 1 ? `${total} Reviewers (Batch)` : targetItems[0]?.subject?.trim() || '',
       errorMessage: '',
     }));
 
-    // Trigger Dynamic Island notification
     triggerIsland({
       id: 'reviewer_gen',
       target: 'reviewer',
       type: 'generating',
-      title: 'Gine-generate ang Reviewer...',
-      subtitle: `${subject.trim()} (${questionCount} items)`,
+      title: total > 1 ? `Generating ${total} Reviewers...` : 'Gine-generate ang Reviewer...',
+      subtitle:
+        total > 1
+          ? `0 / ${total} completed (Sabay-sabay)`
+          : `${targetItems[0]?.subject?.trim()} (${questionCount} items)`,
     });
 
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('subject', subject.trim());
-      formData.append('category', category);
-      formData.append('questionCount', questionCount);
-      formData.append('questionTypePreference', questionType);
-      formData.append('hasTimer', hasTimer);
-      formData.append('timerDurationSeconds', hasTimer ? timerMinutes * 60 : 0);
+    let completedCount = 0;
+    const results = [];
 
-      const res = await client.post('/reviewer/generate', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+    const processSingleItem = async (item) => {
+      const subjectName = (item.subject || cleanFileNameToSubject(item.file.name) || 'Untitled').trim();
+
+      setFileItems((prev) =>
+        prev.map((x) =>
+          x.id === item.id ? { ...x, status: 'generating', message: 'AI Generating...' } : x
+        )
+      );
+
+      try {
+        const formData = new FormData();
+        formData.append('file', item.file);
+        formData.append('subject', subjectName);
+        formData.append('category', category);
+        formData.append('questionCount', questionCount);
+        formData.append('questionTypePreference', questionType);
+        formData.append('hasTimer', hasTimer);
+        formData.append('timerDurationSeconds', hasTimer ? timerMinutes * 60 : 0);
+
+        const res = await client.post('/reviewer/generate', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+
+        if (res.data?.success && res.data?.data) {
+          const created = res.data.data;
+          const qLen = created.questions?.length || created.questionCount || questionCount;
+          setFileItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id
+                ? { ...x, status: 'success', message: `${qLen} questions ready`, data: created }
+                : x
+            )
+          );
+          results.push({ id: item.id, subject: subjectName, ok: true, count: qLen, data: created });
+        } else {
+          const failMsg =
+            res.data?.message || 'Hindi makapag-generate ng reviewer para sa file na ito.';
+          setFileItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id ? { ...x, status: 'error', message: failMsg } : x
+            )
+          );
+          results.push({ id: item.id, subject: subjectName, ok: false, message: failMsg });
+        }
+      } catch (err) {
+        const msg =
+          err.response?.data?.message ||
+          err.message ||
+          'Failed to process file and generate questions.';
+        setFileItems((prev) =>
+          prev.map((x) =>
+            x.id === item.id ? { ...x, status: 'error', message: msg } : x
+          )
+        );
+        results.push({ id: item.id, subject: subjectName, ok: false, message: msg });
+      } finally {
+        completedCount += 1;
+        if (total > 1 && completedCount < total) {
+          triggerIsland({
+            id: 'reviewer_gen',
+            target: 'reviewer',
+            type: 'generating',
+            title: `Generating ${total} Reviewers...`,
+            subtitle: `${completedCount} / ${total} completed`,
+          });
+        }
+      }
+    };
+
+    // Controlled parallel worker pool (MAX_CONCURRENCY = 2 simultaneously)
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(MAX_CONCURRENCY, total) }, async () => {
+      while (cursor < total) {
+        const idx = cursor++;
+        await processSingleItem(targetItems[idx]);
+      }
+    });
+
+    await Promise.all(workers);
+
+    const succeeded = results.filter((r) => r.ok);
+    const failed = results.filter((r) => !r.ok);
+
+    setReviewerTask((prev) => ({
+      ...prev,
+      generating: false,
+      isMinimized: false,
+    }));
+
+    if (succeeded.length > 0 && typeof onSuccess === 'function') {
+      onSuccess(succeeded[0].data);
+    }
+
+    if (succeeded.length === total) {
+      const single = total === 1 ? succeeded[0] : null;
+      triggerIsland({
+        id: 'reviewer_gen_done_' + Date.now(),
+        target: 'reviewer',
+        type: 'success',
+        title: total > 1 ? `${total} Reviewers Generated!` : 'Reviewer Generated!',
+        subtitle: single
+          ? `Matagumpay na nagawa ang ${single.count} questions para sa ${single.subject}.`
+          : `Handa na ang lahat ng ${total} reviewers sa Exam Reviewer tab.`,
       });
 
-      if (res.data?.success && res.data?.data) {
-        const created = res.data.data;
-        const count = created.questions?.length || created.questionCount || questionCount;
+      setResultPopup({
+        type: 'success',
+        title: total > 1 ? `${total}/${total} Reviewers Generated!` : 'Reviewer Generated Successfully!',
+        message: single
+          ? `Handa na ang iyong ${category.toUpperCase()} reviewer para sa ${single.subject} (${single.count} questions).`
+          : `Matagumpay na na-generate nang sabay-sabay ang lahat ng ${total} reviewers!`,
+        items: results,
+        firstSuccess: succeeded[0].data,
+      });
+    } else if (succeeded.length > 0 && failed.length > 0) {
+      triggerIsland({
+        id: 'reviewer_gen_partial_' + Date.now(),
+        target: 'reviewer',
+        type: 'warning',
+        title: `${succeeded.length}/${total} Reviewers Generated`,
+        subtitle: `${failed.length} file(s) ang nag-fail. Puwede mong i-retry.`,
+      });
 
-        setReviewerTask((prev) => ({
-          ...prev,
-          generating: false,
-          isMinimized: false,
-        }));
-
-        triggerIsland({
-          id: 'reviewer_gen_done_' + Date.now(),
-          target: 'reviewer',
-          type: 'success',
-          title: 'Reviewer Generated!',
-          subtitle: `Matagumpay na nagawa ang ${count} questions para sa ${subject.trim()}.`,
-        });
-
-        setResultPopup({
-          type: 'success',
-          title: 'Reviewer Generated Successfully!',
-          message: `Handa na ang iyong ${category.toUpperCase()} reviewer para sa ${subject.trim()} (${count} questions).`,
-          data: created,
-        });
-
-        if (typeof onSuccess === 'function') {
-          onSuccess(created);
-        }
-      } else {
-        const failMsg =
-          res.data?.message ||
-          'Hindi makapag-generate ng reviewer sa ngayon. Siguraduhing online ka at valid ang file.';
-        showFailurePopup(failMsg);
-      }
-    } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        err.message ||
-        'Failed to process file and generate questions. Please try again.';
-      showFailurePopup(msg);
-    } finally {
-      setLoading(false);
+      setResultPopup({
+        type: 'partial',
+        title: `${succeeded.length} Succeeded, ${failed.length} Failed`,
+        message: 'May ilang files na hindi na-process. Puwede mong i-retry ang nag-fail na files.',
+        items: results,
+        firstSuccess: succeeded[0].data,
+      });
+    } else {
+      const firstErr = failed[0]?.message || 'Failed to generate reviewers.';
+      showFailurePopup(firstErr);
+      setResultPopup({
+        type: 'error',
+        title: 'Generation Failed',
+        message: firstErr,
+        items: results,
+      });
     }
+
+    setLoading(false);
   };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (fileItems.length === 0) {
+      showFailurePopup('Pumili muna ng isa o maraming files na ia-upload (.pdf, .docx, .pptx, o .txt).');
+      return;
+    }
+
+    const missingSubject = fileItems.find((item) => !item.subject.trim());
+    if (missingSubject) {
+      showFailurePopup(`Ilagay muna ang Subject / Course Name para sa "${missingSubject.file.name}".`);
+      return;
+    }
+
+    if (!navigator.onLine) {
+      showFailurePopup('Walang internet connection. Kailangan ng internet para makapag-generate ng AI questions gamit ang Gemini.');
+      return;
+    }
+
+    await runBatchGeneration(fileItems);
+  };
+
+  const handleRetryFailed = async () => {
+    const failedItems = fileItems.filter((item) => item.status === 'error');
+    if (failedItems.length === 0) {
+      setResultPopup(null);
+      return;
+    }
+    await runBatchGeneration(failedItems);
+  };
+
+  const totalFiles = fileItems.length;
+  const doneFiles = fileItems.filter((i) => i.status === 'success').length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md animate-in fade-in duration-200">
@@ -204,11 +355,14 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-slate-900 dark:text-white">
-                Upload File & Generate Reviewer
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Generate AI Reviewer</span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                  Batch Ready
+                </span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                AI extracts key concepts and generates personalized questions.
+                Upload 1 or multiple files simultaneously — AI generates them in parallel.
               </p>
             </div>
           </div>
@@ -241,41 +395,152 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             </div>
           )}
 
-          {/* File Drag / Drop area */}
+          {/* Multi-File Drag / Drop area */}
           <div>
-            <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Upload Study Material (.pdf, .docx, .pptx, .txt)
-            </label>
-            <label className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-3xl p-6 flex flex-col items-center justify-center cursor-pointer transition-colors bg-slate-50/50 dark:bg-slate-900/40">
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Upload Study Materials (.pdf, .docx, .pptx, .txt)
+              </label>
+              {totalFiles > 0 && (
+                <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5" />
+                  {totalFiles} {totalFiles === 1 ? 'file' : 'files'} selected
+                </span>
+              )}
+            </div>
+
+            <label className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 rounded-3xl p-5 flex flex-col items-center justify-center cursor-pointer transition-colors bg-slate-50/50 dark:bg-slate-900/40">
               <input
                 type="file"
                 accept=".pdf,.docx,.pptx,.txt"
+                multiple
+                disabled={loading}
                 onChange={handleFileChange}
                 className="hidden"
               />
-              {file ? (
-                <div className="text-center space-y-1">
-                  <div className="flex items-center justify-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm">
-                    <FileText className="w-4 h-4" />
-                    <span>{file.name}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    {(file.size / (1024 * 1024)).toFixed(2)} MB &bull; Click to change file
-                  </p>
+              <div className="text-center space-y-1.5">
+                <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 rounded-2xl w-fit mx-auto">
+                  <Upload className="w-5 h-5" />
                 </div>
-              ) : (
-                <div className="text-center space-y-2">
-                  <div className="p-3 bg-blue-50 dark:bg-blue-950/60 text-blue-600 rounded-2xl w-fit mx-auto">
-                    <Upload className="w-6 h-6" />
-                  </div>
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Click to browse notes, syllabus, or lecture slides
-                  </p>
-                  <p className="text-[10px] text-slate-400">Max file size: 25MB</p>
-                </div>
-              )}
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {totalFiles > 0
+                    ? 'Click to add more files (Multi-select supported)'
+                    : 'Click to browse 1 or multiple notes, slides, or PDFs'}
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  Puwede kang pumili nang sabay-sabay &bull; Max 25MB per file
+                </p>
+              </div>
             </label>
           </div>
+
+          {/* Selected Files Queue with Individual Subject Inputs & Live Status */}
+          {totalFiles > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Files & Subject Names ({doneFiles}/{totalFiles} Done)
+                </span>
+                {!loading && totalFiles > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setFileItems([])}
+                    className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                {fileItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-2xl border transition-all space-y-2 ${
+                      item.status === 'success'
+                        ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/60'
+                        : item.status === 'error'
+                        ? 'bg-rose-50/60 dark:bg-rose-950/25 border-rose-200 dark:border-rose-800/60'
+                        : item.status === 'generating'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/25 border-blue-300 dark:border-blue-800/60'
+                        : 'bg-slate-50/80 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-4 h-4 text-blue-500 shrink-0" />
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {item.file.name}
+                        </span>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {(item.file.size / (1024 * 1024)).toFixed(1)} MB
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {item.status === 'generating' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Generating
+                          </span>
+                        )}
+                        {item.status === 'queued' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                            Queued
+                          </span>
+                        )}
+                        {item.status === 'success' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Done
+                          </span>
+                        )}
+                        {item.status === 'error' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                            <AlertCircle className="w-3 h-3" />
+                            Failed
+                          </span>
+                        )}
+                        {!loading && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFile(item.id)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            title="Remove file"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      disabled={loading}
+                      value={item.subject}
+                      onChange={(e) => handleUpdateSubject(item.id, e.target.value)}
+                      placeholder="Subject / Course Name (e.g. IT101, Data Structures)"
+                      className="w-full bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                    />
+
+                    {item.message && item.status !== 'idle' && (
+                      <p
+                        className={`text-[11px] font-medium ${
+                          item.status === 'error'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : item.status === 'success'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {item.message}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Category Toggle */}
           <div>
@@ -285,22 +550,24 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => setCategory('quiz')}
-                className={`py-3 rounded-2xl font-bold text-xs transition-all ${
+                className={`py-3 rounded-2xl font-bold text-xs transition-all cursor-pointer ${
                   category === 'quiz'
                     ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 📝 Quiz (Quick Practice)
               </button>
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => setCategory('exam')}
-                className={`py-3 rounded-2xl font-bold text-xs transition-all ${
+                className={`py-3 rounded-2xl font-bold text-xs transition-all cursor-pointer ${
                   category === 'exam'
                     ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 🎓 Major Exam Simulator
@@ -308,32 +575,19 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             </div>
           </div>
 
-          {/* Subject Name */}
-          <div>
-            <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Subject / Course Name
-            </label>
-            <input
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="e.g. IT101, Data Structures, Modern Biology"
-              className="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 rounded-2xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
           {/* Question Count */}
           <div>
             <label className="block text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Number of Questions
+              Number of Questions (Per File)
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[10, 25, 50].map((num) => (
                 <button
                   key={num}
                   type="button"
+                  disabled={loading}
                   onClick={() => setQuestionCount(num)}
-                  className={`py-2.5 rounded-2xl font-bold text-xs transition-all ${
+                  className={`py-2.5 rounded-2xl font-bold text-xs transition-all cursor-pointer ${
                     questionCount === num
                       ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
@@ -360,11 +614,12 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
                 <button
                   key={fmt.id}
                   type="button"
+                  disabled={loading}
                   onClick={() => setQuestionType(fmt.id)}
-                  className={`p-3 rounded-2xl font-bold border transition-all text-left flex items-center ${
+                  className={`p-3 rounded-2xl font-bold border transition-all text-left flex items-center cursor-pointer ${
                     questionType === fmt.id
                       ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
                   {fmt.label}
@@ -382,8 +637,9 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => setHasTimer(!hasTimer)}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-colors ${
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer ${
                   hasTimer
                     ? 'bg-blue-600 text-white'
                     : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
@@ -415,18 +671,24 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
               </button>
               <button
                 type="submit"
-                disabled={loading || !file}
+                disabled={loading || totalFiles === 0}
                 className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 disabled:opacity-40 flex items-center gap-2 cursor-pointer transition-all"
               >
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>AI Generating ({questionCount} Items)...</span>
+                    <span>
+                      {totalFiles > 1
+                        ? `Generating (${doneFiles}/${totalFiles})...`
+                        : `AI Generating (${questionCount} Items)...`}
+                    </span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    <span>Generate Reviewer</span>
+                    <span>
+                      {totalFiles > 1 ? `Generate ${totalFiles} Reviewers` : 'Generate Reviewer'}
+                    </span>
                   </>
                 )}
               </button>
@@ -434,14 +696,16 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
           </div>
         </form>
 
-        {/* Unmistakable Success / Failed Result Pop-up Overlay */}
+        {/* Unmistakable Success / Partial / Failed Result Pop-up Overlay */}
         {resultPopup && (
           <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="w-full max-w-sm bg-white dark:bg-[#0f172a] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-center space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="w-full max-w-md glass-surface rounded-3xl shadow-2xl p-6 text-center space-y-4 animate-in zoom-in-95 duration-200">
               <div
                 className={`w-16 h-16 mx-auto rounded-2xl flex items-center justify-center shadow-lg ${
                   resultPopup.type === 'success'
                     ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 ring-4 ring-emerald-500/20'
+                    : resultPopup.type === 'partial'
+                    ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 ring-4 ring-amber-500/20'
                     : 'bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 ring-4 ring-rose-500/20'
                 }`}
               >
@@ -461,27 +725,79 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
                 </p>
               </div>
 
+              {/* Per-file summary list for batch runs */}
+              {resultPopup.items && resultPopup.items.length > 1 && (
+                <div className="text-left max-h-40 overflow-y-auto space-y-1.5 p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                  {resultPopup.items.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-center justify-between gap-2 text-xs px-2 py-1 rounded-lg"
+                    >
+                      <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                        {r.subject}
+                      </span>
+                      {r.ok ? (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">
+                          ✅ {r.count} Qs
+                        </span>
+                      ) : (
+                        <span className="text-rose-600 dark:text-rose-400 font-bold shrink-0">
+                          ❌ Failed
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="pt-2 flex flex-col gap-2">
-                {resultPopup.type === 'success' ? (
+                {resultPopup.type === 'success' && (
                   <button
                     type="button"
                     onClick={() => {
-                      const createdData = resultPopup.data;
+                      const firstData = resultPopup.firstSuccess;
                       setResultPopup(null);
+                      setFileItems([]);
                       setReviewerTask((prev) => ({
                         ...prev,
                         isOpen: false,
                         isMinimized: false,
                         generating: false,
-                        generatedData: createdData,
+                        generatedData: firstData,
                       }));
                       onClose();
                     }}
                     className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-extrabold shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
                   >
-                    Start Reviewer Now
+                    {resultPopup.items?.length > 1 ? 'Open First Reviewer' : 'Start Reviewer Now'}
                   </button>
-                ) : (
+                )}
+
+                {resultPopup.type === 'partial' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleRetryFailed}
+                      className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-md shadow-amber-500/25 flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Retry Failed Files</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResultPopup(null);
+                        setFileItems([]);
+                        handleClose();
+                      }}
+                      className="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold cursor-pointer"
+                    >
+                      View Generated Reviewers
+                    </button>
+                  </>
+                )}
+
+                {resultPopup.type === 'error' && (
                   <>
                     <button
                       type="button"
