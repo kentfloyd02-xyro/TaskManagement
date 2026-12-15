@@ -24,10 +24,28 @@ import {
   Trash2,
   Calendar,
   Play,
+  History,
+  Eye,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 const PROGRESS_KEY_PREFIX = 'student_planner_exam_prog_';
+const HISTORY_CACHE_KEY = 'student_planner_exam_history_v1';
+
+const getLocalHistory = () => {
+  try {
+    const raw = localStorage.getItem(HISTORY_CACHE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+};
+
+const saveLocalHistory = (list) => {
+  try {
+    localStorage.setItem(HISTORY_CACHE_KEY, JSON.stringify((list || []).slice(0, 50)));
+  } catch (e) {}
+};
 
 const getSavedProgress = (id) => {
   if (!id) return null;
@@ -55,12 +73,19 @@ const clearSavedProgress = (id) => {
 
 const ExamReviewer = () => {
   const { user } = useAuth();
-  // Category Tab: 'quiz' | 'exam'
+  // Category Tab: 'quiz' | 'exam' | 'history'
   const [activeCategory, setActiveCategory] = useState('quiz');
 
   // Stored custom reviewers from MongoDB
   const [materials, setMaterials] = useState([]);
   const [loadingMaterials, setLoadingMaterials] = useState(false);
+
+  // Completed Exam History (No-retake review)
+  const [historyItems, setHistoryItems] = useState(() => getLocalHistory());
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [activeHistoryItem, setActiveHistoryItem] = useState(null);
+  const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'wrong' | 'correct'
+
   const outletContext = useOutletContext();
   const { reviewerTask, setReviewerTask } = useGlobalTasks();
 
@@ -78,6 +103,7 @@ const ExamReviewer = () => {
 
   // Load saved materials from backend
   const fetchMaterials = async () => {
+    if (activeCategory === 'history') return;
     try {
       setLoadingMaterials(true);
       const res = await client.get(`/reviewer/materials?category=${activeCategory}`);
@@ -91,10 +117,30 @@ const ExamReviewer = () => {
     }
   };
 
+  // Load completed exam attempt history
+  const fetchHistory = async () => {
+    try {
+      setLoadingHistory(true);
+      const res = await client.get('/reviewer/history');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setHistoryItems(res.data.data);
+        saveLocalHistory(res.data.data);
+      }
+    } catch (err) {
+      setHistoryItems(getLocalHistory());
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
   useEffect(() => {
     fetchMaterials();
+    fetchHistory();
 
-    const handleSyncUpdate = () => fetchMaterials();
+    const handleSyncUpdate = () => {
+      fetchMaterials();
+      fetchHistory();
+    };
     window.addEventListener('student-planner-data-updated', handleSyncUpdate);
     window.addEventListener('student-planner-full-sync-complete', handleSyncUpdate);
 
@@ -103,6 +149,78 @@ const ExamReviewer = () => {
       window.removeEventListener('student-planner-full-sync-complete', handleSyncUpdate);
     };
   }, [activeCategory, outletContext?.refreshTrigger]);
+
+  // Build & save complete attempt snapshot into History (both MongoDB and localStorage)
+  const recordAttemptToHistory = async (mat, finalScore, answersMap) => {
+    if (!mat) return;
+    const total = mat.questions?.length || 0;
+    const answersSnapshot = (mat.questions || []).map((q, idx) => {
+      const rec = answersMap[idx];
+      return {
+        questionIndex: idx,
+        q: q.q,
+        type: q.type || 'multiple_choice',
+        choices: Array.isArray(q.a) ? q.a : [],
+        correctIndex: typeof q.c === 'number' ? q.c : 0,
+        expectedAnswer: q.expectedAnswer || '',
+        expectedItems: Array.isArray(q.expectedItems) ? q.expectedItems : [],
+        explanation: q.explanation || '',
+        userChoiceIndex: rec?.choiceIndex !== undefined ? rec.choiceIndex : null,
+        userTextAnswer: rec?.textAnswer || '',
+        isCorrect: Boolean(rec?.isCorrect),
+      };
+    });
+
+    const pct = Math.round((finalScore / Math.max(1, total)) * 100);
+    const localRecord = {
+      _id: `local_${Date.now()}`,
+      materialId: mat._id,
+      title: mat.title,
+      subject: mat.subject,
+      category: mat.category || 'quiz',
+      questionTypePreference: mat.questionTypePreference,
+      score: finalScore,
+      totalQuestions: total,
+      percentage: pct,
+      takenAt: new Date().toISOString(),
+      answers: answersSnapshot,
+    };
+
+    // Optimistically save to local history immediately
+    setHistoryItems((prev) => {
+      const next = [localRecord, ...prev];
+      saveLocalHistory(next);
+      return next;
+    });
+
+    if (mat._id) {
+      clearSavedProgress(mat._id);
+      try {
+        await client.put(`/reviewer/materials/${mat._id}/score`, {
+          score: finalScore,
+          totalQuestions: total,
+          answers: answersSnapshot,
+        });
+        fetchHistory();
+      } catch (e) {}
+    }
+  };
+
+  // Delete a specific history record
+  const handleDeleteHistoryItem = async (e, item) => {
+    e.stopPropagation();
+    if (!window.confirm('Burahin ang exam history record na ito?')) return;
+    setHistoryItems((prev) => {
+      const next = prev.filter((h) => h._id !== item._id);
+      saveLocalHistory(next);
+      return next;
+    });
+    if (item.materialId && item._id && !String(item._id).startsWith('local_')) {
+      try {
+        await client.delete(`/reviewer/materials/${item.materialId}/history/${item._id}`);
+      } catch (err) {}
+    }
+  };
 
   // Timer countdown
   useEffect(() => {
@@ -113,6 +231,7 @@ const ExamReviewer = () => {
         if (prev <= 1) {
           clearInterval(timer);
           setIsSessionCompleted(true);
+          recordAttemptToHistory(activeMaterial, score, savedAnswers);
           return 0;
         }
         return prev - 1;
@@ -303,12 +422,7 @@ const ExamReviewer = () => {
     const nextIdx = currentQuestionIndex + 1;
     if (nextIdx >= activeMaterial.questions.length) {
       setIsSessionCompleted(true);
-      if (activeMaterial._id) {
-        clearSavedProgress(activeMaterial._id);
-        try {
-          await client.put(`/reviewer/materials/${activeMaterial._id}/score`, { score });
-        } catch (e) {}
-      }
+      await recordAttemptToHistory(activeMaterial, score, savedAnswers);
       try {
         confetti({ particleCount: 80, spread: 80, origin: { y: 0.5 } });
       } catch (e) {}
@@ -379,7 +493,7 @@ const ExamReviewer = () => {
       </div>
 
       {/* VIEW 1: HOME / SELECTION MENU */}
-      {!activeMaterial && (
+      {!activeMaterial && !activeHistoryItem && (
         <div className="space-y-6">
           {/* Active In-Progress Exam Resume Banner */}
           {(() => {
@@ -428,11 +542,11 @@ const ExamReviewer = () => {
             );
           })()}
 
-          {/* Category Tabs: QUIZ vs EXAM */}
-          <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60 max-w-sm">
+          {/* Category Tabs: QUIZ vs EXAM vs HISTORY */}
+          <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60 max-w-lg">
             <button
               onClick={() => setActiveCategory('quiz')}
-              className={`flex-1 py-2 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                 activeCategory === 'quiz'
                   ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -442,7 +556,7 @@ const ExamReviewer = () => {
             </button>
             <button
               onClick={() => setActiveCategory('exam')}
-              className={`flex-1 py-2 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                 activeCategory === 'exam'
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -450,9 +564,131 @@ const ExamReviewer = () => {
             >
               🎓 Major Exams
             </button>
+            <button
+              onClick={() => setActiveCategory('history')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeCategory === 'history'
+                  ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>History</span>
+              {historyItems.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-black">
+                  {historyItems.length}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* AI Generated Reviewers Section */}
+          {/* HISTORY TAB PANEL (Review past exams without retaking) */}
+          {activeCategory === 'history' ? (
+            <div className="glass-surface rounded-3xl p-6 md:p-8 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xl font-black text-slate-900 dark:text-white">
+                      Exam & Quiz History
+                    </h2>
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
+                      {historyItems.length}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                    Balikan ang mga tanong, sagot mo, tamang sagot, at paliwanag nang hindi na kailangang mag-retake.
+                  </p>
+                </div>
+              </div>
+
+              {loadingHistory && historyItems.length === 0 ? (
+                <p className="text-center text-xs text-slate-400 py-8">Loading history...</p>
+              ) : historyItems.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {historyItems.map((item) => {
+                    const pct = item.percentage ?? Math.round((item.score / Math.max(1, item.totalQuestions)) * 100);
+                    const scoreTone =
+                      pct >= 75
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                        : pct >= 50
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25';
+
+                    return (
+                      <div
+                        key={item._id}
+                        onClick={() => {
+                          setHistoryFilter('all');
+                          setActiveHistoryItem(item);
+                        }}
+                        className="spotlight-card p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400">
+                              {item.category === 'exam' ? '🎓 Major Exam' : '📝 Quiz'}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className={`text-xs font-black px-2.5 py-0.5 rounded-full border ${scoreTone}`}>
+                                {item.score}/{item.totalQuestions} ({pct}%)
+                              </span>
+                              <button
+                                onClick={(e) => handleDeleteHistoryItem(e, item)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                title="Delete history record"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div>
+                            <h3 className="text-base font-black text-slate-900 dark:text-white truncate">
+                              {item.subject}
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {item.title}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400 font-medium flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5" />
+                            {item.takenAt
+                              ? new Date(item.takenAt).toLocaleString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : 'Completed'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-extrabold text-blue-600 dark:text-blue-400">
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Review Answers</span>
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-10 text-center rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                    <History className="w-6 h-6" />
+                  </div>
+                  <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
+                    Wala pang natapos na Quiz o Exam sa History.
+                  </h4>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    Kapag natapos mo ang isang quiz o exam, awtomatiko itong mase-save dito para mabalikan mo ang mga tanong at sagot nang hindi na nagre-retake.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+          /* AI Generated Reviewers Section */
           <div className="bg-white/90 dark:bg-[#0f172a]/80 backdrop-blur-md rounded-3xl border border-slate-200/80 dark:border-slate-800/80 p-6 md:p-8 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -599,6 +835,203 @@ const ExamReviewer = () => {
               </div>
             )}
           </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 1.5: READ-ONLY HISTORY ANSWER REVIEWER (NO RETAKE NEEDED) */}
+      {!activeMaterial && activeHistoryItem && (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Top Navigation Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              onClick={() => setActiveHistoryItem(null)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Back to History</span>
+            </button>
+
+            <span className="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
+              <Eye className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Read-Only Review Mode (Hindi kailangang mag-retake)</span>
+            </span>
+          </div>
+
+          {/* Attempt Summary Card */}
+          <div className="spotlight-card rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-400">
+                  {activeHistoryItem.category === 'exam' ? '🎓 Major Exam' : '📝 Quiz'}
+                </span>
+                <span className="text-xs text-slate-400 font-medium">
+                  {activeHistoryItem.takenAt
+                    ? new Date(activeHistoryItem.takenAt).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : ''}
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                {activeHistoryItem.subject} — {activeHistoryItem.title}
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="px-4 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-center">
+                <p className="text-[10px] font-bold uppercase text-slate-400">Score</p>
+                <p className="text-xl font-black text-slate-900 dark:text-white">
+                  {activeHistoryItem.score}/{activeHistoryItem.totalQuestions}
+                  <span className="text-xs font-bold text-emerald-500 ml-1.5">
+                    ({activeHistoryItem.percentage ?? Math.round((activeHistoryItem.score / Math.max(1, activeHistoryItem.totalQuestions)) * 100)}%)
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Filter Pills: All / Wrong Only / Correct Only */}
+          {(() => {
+            const allAns = activeHistoryItem.answers || [];
+            const wrongCount = allAns.filter((a) => !a.isCorrect).length;
+            const correctCount = allAns.filter((a) => a.isCorrect).length;
+            const filtered = allAns.filter((a) => {
+              if (historyFilter === 'wrong') return !a.isCorrect;
+              if (historyFilter === 'correct') return a.isCorrect;
+              return true;
+            });
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: 'all', label: `All Questions (${allAns.length})` },
+                    { id: 'wrong', label: `❌ Mistakes (${wrongCount})` },
+                    { id: 'correct', label: `✅ Correct (${correctCount})` },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setHistoryFilter(f.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        historyFilter === f.id
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white/80 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-blue-400'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Questions & Answers List */}
+                {filtered.length === 0 ? (
+                  <div className="glass-surface rounded-2xl p-8 text-center text-xs text-slate-400 font-semibold">
+                    Walang tanong sa filter na ito.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filtered.map((ans, idx) => (
+                      <div
+                        key={ans.questionIndex ?? idx}
+                        className={`glass-surface rounded-2xl p-5 space-y-3 border-l-4 ${
+                          ans.isCorrect ? 'border-l-emerald-500' : 'border-l-rose-500'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                              Question {(ans.questionIndex ?? idx) + 1} • {(ans.type || 'multiple_choice').replace('_', ' ')}
+                            </span>
+                            <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+                              {ans.q}
+                            </h4>
+                          </div>
+                          {ans.isCorrect ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Correct
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400 shrink-0">
+                              <XCircle className="w-3.5 h-3.5" />
+                              Wrong
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Multiple Choice Choices Display */}
+                        {ans.type === 'multiple_choice' && Array.isArray(ans.choices) && ans.choices.length > 0 ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                            {ans.choices.map((choice, cIdx) => {
+                              const isCorrectChoice = cIdx === ans.correctIndex;
+                              const isUserChoice = cIdx === ans.userChoiceIndex;
+                              let cls =
+                                'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-700/60 text-slate-600 dark:text-slate-300';
+                              if (isCorrectChoice) {
+                                cls =
+                                  'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200 font-bold';
+                              } else if (isUserChoice && !isCorrectChoice) {
+                                cls =
+                                  'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-200 font-bold';
+                              }
+                              return (
+                                <div
+                                  key={cIdx}
+                                  className={`px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${cls}`}
+                                >
+                                  <span>
+                                    <strong className="mr-1.5">{String.fromCharCode(65 + cIdx)}.</strong>
+                                    {choice}
+                                  </span>
+                                  {isCorrectChoice && <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />}
+                                  {isUserChoice && !isCorrectChoice && <XCircle className="w-4 h-4 text-rose-500 shrink-0" />}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          /* Identification / Enumeration Display */
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
+                            <div
+                              className={`p-3 rounded-xl border ${
+                                ans.isCorrect
+                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                              }`}
+                            >
+                              <p className="text-[10px] font-black uppercase opacity-70 mb-0.5">Your Answer</p>
+                              <p className="font-bold">{ans.userTextAnswer || '(No answer)'}</p>
+                            </div>
+                            <div className="p-3 rounded-xl border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+                              <p className="text-[10px] font-black uppercase opacity-70 mb-0.5">Correct Answer</p>
+                              <p className="font-bold">
+                                {ans.expectedAnswer || (ans.expectedItems || []).join(', ') || '—'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* AI Explanation */}
+                        {ans.explanation && (
+                          <div className="p-3 rounded-xl bg-blue-500/8 border border-blue-500/20 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                            <span className="font-extrabold text-blue-600 dark:text-blue-400 mr-1.5">
+                              💡 Explanation:
+                            </span>
+                            {ans.explanation}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

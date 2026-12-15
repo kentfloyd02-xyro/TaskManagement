@@ -188,26 +188,126 @@ router.post('/generate', protect, upload.single('file'), async (req, res) => {
 });
 
 /**
+ * @route   GET /api/reviewer/history
+ * @desc    Get all completed quiz & exam attempt history for the student (newest first)
+ * @access  Private
+ */
+router.get('/history', protect, async (req, res) => {
+  try {
+    const materials = await ReviewMaterial.find({
+      user: req.user._id,
+      'attemptHistory.0': { $exists: true },
+    })
+      .select('title subject category questionTypePreference questionCount attemptHistory')
+      .lean();
+
+    const historyItems = [];
+    for (const mat of materials) {
+      for (const att of mat.attemptHistory || []) {
+        historyItems.push({
+          _id: att._id,
+          materialId: mat._id,
+          title: mat.title,
+          subject: mat.subject,
+          category: mat.category,
+          questionTypePreference: mat.questionTypePreference,
+          score: att.score,
+          totalQuestions: att.totalQuestions,
+          percentage: att.percentage,
+          takenAt: att.takenAt,
+          answers: att.answers || [],
+        });
+      }
+    }
+
+    historyItems.sort((a, b) => new Date(b.takenAt) - new Date(a.takenAt));
+
+    res.json({
+      success: true,
+      count: historyItems.length,
+      data: historyItems,
+    });
+  } catch (err) {
+    console.error('[Reviewer History Error]', err);
+    res.status(500).json({ success: false, message: 'Failed to load exam history' });
+  }
+});
+
+/**
  * @route   PUT /api/reviewer/materials/:id/score
- * @desc    Record completion score for a quiz/exam
+ * @desc    Record completion score & full answer snapshot into attemptHistory
  * @access  Private
  */
 router.put('/materials/:id/score', protect, async (req, res) => {
   try {
-    const { score } = req.body;
-    const material = await ReviewMaterial.findOneAndUpdate(
-      { _id: req.params.id, user: req.user._id },
-      { lastScore: score, lastTakenAt: new Date() },
-      { new: true }
-    );
+    const { score, totalQuestions, answers } = req.body;
+    const material = await ReviewMaterial.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+    });
 
     if (!material) {
       return res.status(404).json({ success: false, message: 'Review material not found' });
     }
 
+    const total = Number(totalQuestions) || material.questions?.length || material.questionCount || 1;
+    const numericScore = Number(score) || 0;
+    const percentage = Math.round((numericScore / Math.max(1, total)) * 100);
+
+    material.lastScore = numericScore;
+    material.lastTakenAt = new Date();
+
+    if (Array.isArray(answers) && answers.length > 0) {
+      if (!Array.isArray(material.attemptHistory)) {
+        material.attemptHistory = [];
+      }
+      material.attemptHistory.unshift({
+        score: numericScore,
+        totalQuestions: total,
+        percentage,
+        takenAt: new Date(),
+        answers,
+      });
+      // Keep latest 20 attempts per reviewer
+      if (material.attemptHistory.length > 20) {
+        material.attemptHistory = material.attemptHistory.slice(0, 20);
+      }
+    }
+
+    await material.save();
+    emitUserDataChange(req, 'reviewers', 'update', material);
+
     res.json({ success: true, data: material });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Error updating score' });
+    console.error('[Score Save Error]', err);
+    res.status(500).json({ success: false, message: 'Error updating score and history' });
+  }
+});
+
+/**
+ * @route   DELETE /api/reviewer/materials/:id/history/:attemptId
+ * @desc    Delete a specific attempt from history
+ * @access  Private
+ */
+router.delete('/materials/:id/history/:attemptId', protect, async (req, res) => {
+  try {
+    const material = await ReviewMaterial.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+    });
+
+    if (!material) {
+      return res.status(404).json({ success: false, message: 'Review material not found' });
+    }
+
+    material.attemptHistory = (material.attemptHistory || []).filter(
+      (a) => String(a._id) !== String(req.params.attemptId)
+    );
+    await material.save();
+
+    res.json({ success: true, message: 'History record deleted' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Error deleting history record' });
   }
 });
 

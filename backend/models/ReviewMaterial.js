@@ -34,6 +34,31 @@ const questionSchema = new mongoose.Schema({
   },
 });
 
+const attemptAnswerSchema = new mongoose.Schema(
+  {
+    questionIndex: { type: Number, required: true },
+    q: { type: String, required: true },
+    type: { type: String, default: 'multiple_choice' },
+    choices: [{ type: String }],
+    correctIndex: { type: Number, default: 0 },
+    expectedAnswer: { type: String, default: '' },
+    expectedItems: [{ type: String }],
+    explanation: { type: String, default: '' },
+    userChoiceIndex: { type: Number, default: null },
+    userTextAnswer: { type: String, default: '' },
+    isCorrect: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
+const attemptHistorySchema = new mongoose.Schema({
+  score: { type: Number, required: true },
+  totalQuestions: { type: Number, required: true },
+  percentage: { type: Number, default: 0 },
+  takenAt: { type: Date, default: Date.now },
+  answers: [attemptAnswerSchema],
+});
+
 const reviewMaterialSchema = new mongoose.Schema(
   {
     user: {
@@ -88,6 +113,7 @@ const reviewMaterialSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    attemptHistory: [attemptHistorySchema],
   },
   {
     timestamps: true,

@@ -113,6 +113,31 @@ export const handleOfflineGet = async (url, currentUser) => {
     return { data: { success: true, data: reviewers, materials: reviewers, count: reviewers.length, isOffline: true } };
   }
 
+  // 4b. Reviewer Attempt History
+  if (url.startsWith('/reviewer/history')) {
+    const reviewers = await dbGetAll('reviewers', (r) => isItemForUser(r, currentUser));
+    const historyItems = [];
+    reviewers.forEach((mat) => {
+      (mat.attemptHistory || []).forEach((att, idx) => {
+        historyItems.push({
+          _id: att._id || `${mat._id}_att_${idx}`,
+          materialId: mat._id,
+          title: mat.title,
+          subject: mat.subject,
+          category: mat.category,
+          questionTypePreference: mat.questionTypePreference,
+          score: att.score,
+          totalQuestions: att.totalQuestions,
+          percentage: att.percentage,
+          takenAt: att.takenAt,
+          answers: att.answers || [],
+        });
+      });
+    });
+    historyItems.sort((a, b) => new Date(b.takenAt) - new Date(a.takenAt));
+    return { data: { success: true, data: historyItems, count: historyItems.length, isOffline: true } };
+  }
+
   // 5. Projects
   if (url.startsWith('/projects')) {
     const projects = await dbGetAll('projects', (p) => isItemForUser(p, currentUser));
