@@ -131,7 +131,6 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
   const runBatchGeneration = async (targetItems) => {
     setLoading(true);
     setError('');
-    setResultPopup(null);
 
     const total = targetItems.length;
     const targetIds = new Set(targetItems.map((i) => i.id));
@@ -144,6 +143,24 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
           : item
       )
     );
+
+    // IMMEDIATELY open the live Generation Pop-up as soon as Generate Reviewer is clicked!
+    setResultPopup({
+      type: 'generating',
+      title: total > 1 ? `Generating ${total} Reviewers...` : 'Generating AI Reviewer...',
+      message:
+        total > 1
+          ? `Pinoproseso na nang sabay-sabay ang iyong ${total} files. Pakihintay lamang.`
+          : `Sinusuri ng AI ang "${targetItems[0]?.subject?.trim()}" (${questionCount} questions)...`,
+      total,
+      completed: 0,
+      items: targetItems.map((i) => ({
+        id: i.id,
+        subject: (i.subject || cleanFileNameToSubject(i.file.name) || 'Untitled').trim(),
+        status: 'queued',
+        message: 'Queued',
+      })),
+    });
 
     setReviewerTask((prev) => ({
       ...prev,
@@ -168,6 +185,21 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
     let completedCount = 0;
     const results = [];
 
+    const updatePopupItem = (id, status, message, count = null) => {
+      setResultPopup((prev) => {
+        if (!prev || prev.type !== 'generating') return prev;
+        const nextItems = (prev.items || []).map((it) =>
+          it.id === id ? { ...it, status, message, count } : it
+        );
+        const doneNow = nextItems.filter((it) => it.status === 'success' || it.status === 'error').length;
+        return {
+          ...prev,
+          completed: doneNow,
+          items: nextItems,
+        };
+      });
+    };
+
     const processSingleItem = async (item) => {
       const subjectName = (item.subject || cleanFileNameToSubject(item.file.name) || 'Untitled').trim();
 
@@ -176,6 +208,7 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
           x.id === item.id ? { ...x, status: 'generating', message: 'AI Generating...' } : x
         )
       );
+      updatePopupItem(item.id, 'generating', 'AI Generating...');
 
       try {
         const formData = new FormData();
@@ -201,6 +234,7 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
                 : x
             )
           );
+          updatePopupItem(item.id, 'success', `${qLen} Qs ready`, qLen);
           results.push({ id: item.id, subject: subjectName, ok: true, count: qLen, data: created });
         } else {
           const failMsg =
@@ -210,6 +244,7 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
               x.id === item.id ? { ...x, status: 'error', message: failMsg } : x
             )
           );
+          updatePopupItem(item.id, 'error', failMsg);
           results.push({ id: item.id, subject: subjectName, ok: false, message: failMsg });
         }
       } catch (err) {
@@ -222,6 +257,7 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             x.id === item.id ? { ...x, status: 'error', message: msg } : x
           )
         );
+        updatePopupItem(item.id, 'error', msg);
         results.push({ id: item.id, subject: subjectName, ok: false, message: msg });
       } finally {
         completedCount += 1;
@@ -696,20 +732,24 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
           </div>
         </form>
 
-        {/* Unmistakable Success / Partial / Failed Result Pop-up Overlay */}
+        {/* Immediate Live Generating / Success / Partial / Failed Pop-up Overlay */}
         {resultPopup && (
           <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
             <div className="w-full max-w-md glass-surface rounded-3xl shadow-2xl p-6 text-center space-y-4 animate-in zoom-in-95 duration-200">
               <div
                 className={`w-16 h-16 mx-auto rounded-2xl flex items-center justify-center shadow-lg ${
-                  resultPopup.type === 'success'
+                  resultPopup.type === 'generating'
+                    ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 ring-4 ring-blue-500/20'
+                    : resultPopup.type === 'success'
                     ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 ring-4 ring-emerald-500/20'
                     : resultPopup.type === 'partial'
                     ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 ring-4 ring-amber-500/20'
                     : 'bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 ring-4 ring-rose-500/20'
                 }`}
               >
-                {resultPopup.type === 'success' ? (
+                {resultPopup.type === 'generating' ? (
+                  <Loader2 className="w-9 h-9 animate-spin" />
+                ) : resultPopup.type === 'success' ? (
                   <CheckCircle2 className="w-9 h-9" />
                 ) : (
                   <AlertCircle className="w-9 h-9" />
@@ -725,8 +765,28 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
                 </p>
               </div>
 
-              {/* Per-file summary list for batch runs */}
-              {resultPopup.items && resultPopup.items.length > 1 && (
+              {/* Live progress bar while generating */}
+              {resultPopup.type === 'generating' && (
+                <div className="space-y-1.5">
+                  <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-600 via-indigo-500 to-blue-400 transition-all duration-500 shimmer-effect"
+                      style={{
+                        width: `${Math.max(
+                          12,
+                          Math.round(((resultPopup.completed || 0) / Math.max(1, resultPopup.total || 1)) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                    {resultPopup.completed || 0} / {resultPopup.total || 1} completed
+                  </p>
+                </div>
+              )}
+
+              {/* Live per-file status list during generation or batch completion */}
+              {resultPopup.items && resultPopup.items.length > 0 && (
                 <div className="text-left max-h-40 overflow-y-auto space-y-1.5 p-2.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
                   {resultPopup.items.map((r) => (
                     <div
@@ -736,7 +796,24 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
                       <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
                         {r.subject}
                       </span>
-                      {r.ok ? (
+                      {resultPopup.type === 'generating' ? (
+                        r.status === 'generating' ? (
+                          <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold shrink-0">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Generating
+                          </span>
+                        ) : r.status === 'success' ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">
+                            ✅ {r.count} Qs
+                          </span>
+                        ) : r.status === 'error' ? (
+                          <span className="text-rose-600 dark:text-rose-400 font-bold shrink-0">
+                            ❌ Failed
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 font-semibold shrink-0">Queued</span>
+                        )
+                      ) : r.ok ? (
                         <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">
                           ✅ {r.count} Qs
                         </span>
@@ -751,6 +828,16 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
               )}
 
               <div className="pt-2 flex flex-col gap-2">
+                {resultPopup.type === 'generating' && (
+                  <button
+                    type="button"
+                    onClick={handleMinimize}
+                    className="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Minus className="w-4 h-4" />
+                    <span>I-minimize sa Background</span>
+                  </button>
+                )}
                 {resultPopup.type === 'success' && (
                   <button
                     type="button"
