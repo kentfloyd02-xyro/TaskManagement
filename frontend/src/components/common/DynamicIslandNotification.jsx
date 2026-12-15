@@ -25,7 +25,7 @@ const DynamicIslandNotification = () => {
   const isError = islandNotification.type === 'error';
 
   return (
-    <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-top-6 duration-300 pointer-events-auto">
+    <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[9990] animate-in slide-in-from-top-6 duration-300 pointer-events-auto">
       <div
         onClick={handleClick}
         className={`flex items-center gap-3 px-4 py-2.5 rounded-full shadow-2xl backdrop-blur-2xl border text-xs cursor-pointer transition-all hover:scale-105 select-none ${

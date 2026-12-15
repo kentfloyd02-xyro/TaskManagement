@@ -26,6 +26,8 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
   const [timerMinutes, setTimerMinutes] = useState(15);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [resultPopup, setResultPopup] = useState(null); // { type: 'success' | 'error', title, message, data }
+  const formRef = React.useRef(null);
 
   React.useEffect(() => {
     if (reviewerTask.category) {
@@ -59,6 +61,8 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
   };
 
   const handleClose = () => {
+    setResultPopup(null);
+    setError('');
     setReviewerTask((prev) => ({
       ...prev,
       isOpen: false,
@@ -68,24 +72,49 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
     onClose();
   };
 
+  const showFailurePopup = (msg) => {
+    setError(msg);
+    setResultPopup({
+      type: 'error',
+      title: 'Generation Failed',
+      message: msg,
+    });
+    setReviewerTask((prev) => ({
+      ...prev,
+      generating: false,
+      errorMessage: msg,
+    }));
+    triggerIsland({
+      id: 'reviewer_gen_err_' + Date.now(),
+      target: 'reviewer',
+      type: 'error',
+      title: 'Failed to Generate Reviewer',
+      subtitle: msg,
+    });
+    if (formRef.current) {
+      formRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!file) {
-      setError('Please select a file to upload (.pdf, .docx, .pptx, or .txt).');
+      showFailurePopup('Pumili muna ng file na ia-upload (.pdf, .docx, .pptx, o .txt).');
       return;
     }
     if (!subject.trim()) {
-      setError('Please provide a subject name.');
+      showFailurePopup('Ilagay muna ang Subject / Course Name bago mag-generate.');
       return;
     }
 
     if (!navigator.onLine) {
-      setError('Nangangailangan ng Internet connection ang pag-upload at pag-generate ng AI questions gamit ang Gemini.');
+      showFailurePopup('Nangangailangan ng Internet connection ang pag-upload at pag-generate ng AI questions gamit ang Gemini.');
       return;
     }
 
     setLoading(true);
     setError('');
+    setResultPopup(null);
 
     // Update global reviewer state for background tracking
     setReviewerTask((prev) => ({
@@ -120,43 +149,46 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      if (res.data?.success) {
+      if (res.data?.success && res.data?.data) {
+        const created = res.data.data;
+        const count = created.questions?.length || created.questionCount || questionCount;
+
         setReviewerTask((prev) => ({
           ...prev,
           generating: false,
           isMinimized: false,
-          generatedData: res.data.data,
         }));
 
         triggerIsland({
-          id: 'reviewer_gen_done',
+          id: 'reviewer_gen_done_' + Date.now(),
           target: 'reviewer',
           type: 'success',
           title: 'Reviewer Generated!',
-          subtitle: `Handa na ang reviewer para sa ${subject.trim()}.`,
+          subtitle: `Matagumpay na nagawa ang ${count} questions para sa ${subject.trim()}.`,
+        });
+
+        setResultPopup({
+          type: 'success',
+          title: 'Reviewer Generated Successfully!',
+          message: `Handa na ang iyong ${category.toUpperCase()} reviewer para sa ${subject.trim()} (${count} questions).`,
+          data: created,
         });
 
         if (typeof onSuccess === 'function') {
-          onSuccess(res.data.data);
+          onSuccess(created);
         }
-        handleClose();
+      } else {
+        const failMsg =
+          res.data?.message ||
+          'Hindi makapag-generate ng reviewer sa ngayon. Siguraduhing online ka at valid ang file.';
+        showFailurePopup(failMsg);
       }
     } catch (err) {
       const msg =
-        err.response?.data?.message || 'Failed to process file and generate questions. Please try again.';
-      setError(msg);
-      setReviewerTask((prev) => ({
-        ...prev,
-        generating: false,
-        errorMessage: msg,
-      }));
-      triggerIsland({
-        id: 'reviewer_gen_err',
-        target: 'reviewer',
-        type: 'error',
-        title: 'Error sa Pag-generate',
-        subtitle: msg,
-      });
+        err.response?.data?.message ||
+        err.message ||
+        'Failed to process file and generate questions. Please try again.';
+      showFailurePopup(msg);
     } finally {
       setLoading(false);
     }
@@ -198,7 +230,7 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5">
+        <form ref={formRef} onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5">
           {error && (
             <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-3 text-rose-700 dark:text-rose-300 text-xs animate-in slide-in-from-top duration-200">
               <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-500" />
@@ -401,6 +433,76 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             </div>
           </div>
         </form>
+
+        {/* Unmistakable Success / Failed Result Pop-up Overlay */}
+        {resultPopup && (
+          <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
+            <div className="w-full max-w-sm bg-white dark:bg-[#0f172a] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-center space-y-4 animate-in zoom-in-95 duration-200">
+              <div
+                className={`w-16 h-16 mx-auto rounded-2xl flex items-center justify-center shadow-lg ${
+                  resultPopup.type === 'success'
+                    ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 ring-4 ring-emerald-500/20'
+                    : 'bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 ring-4 ring-rose-500/20'
+                }`}
+              >
+                {resultPopup.type === 'success' ? (
+                  <CheckCircle2 className="w-9 h-9" />
+                ) : (
+                  <AlertCircle className="w-9 h-9" />
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  {resultPopup.title}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {resultPopup.message}
+                </p>
+              </div>
+
+              <div className="pt-2 flex flex-col gap-2">
+                {resultPopup.type === 'success' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const createdData = resultPopup.data;
+                      setResultPopup(null);
+                      setReviewerTask((prev) => ({
+                        ...prev,
+                        isOpen: false,
+                        isMinimized: false,
+                        generating: false,
+                        generatedData: createdData,
+                      }));
+                      onClose();
+                    }}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-extrabold shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
+                  >
+                    Start Reviewer Now
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setResultPopup(null)}
+                      className="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-md shadow-rose-500/25 active:scale-95 transition-all cursor-pointer"
+                    >
+                      Try Again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
