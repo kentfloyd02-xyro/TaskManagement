@@ -686,29 +686,29 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
             </div>
           </div>
 
-          {/* Footer Submit and Minimize buttons */}
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/80">
+          {/* Footer Submit and Minimize buttons — thumb-friendly stacked layout on mobile */}
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
             <button
               type="button"
               onClick={handleMinimize}
-              className="text-xs text-blue-600 dark:text-blue-400 font-bold hover:underline flex items-center gap-1.5 cursor-pointer"
+              className="text-xs text-blue-600 dark:text-blue-400 font-bold hover:underline flex items-center justify-center sm:justify-start gap-1.5 py-1 cursor-pointer"
             >
               <Minus className="w-4 h-4" />
               <span>I-minimize habang nag-aantay</span>
             </button>
 
-            <div className="flex gap-2">
+            <div className="flex flex-col-reverse sm:flex-row gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading || totalFiles === 0}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 disabled:opacity-40 flex items-center gap-2 cursor-pointer transition-all"
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl btn-luxury text-xs font-bold disabled:opacity-40 flex items-center justify-center gap-2 cursor-pointer transition-all"
               >
                 {loading ? (
                   <>

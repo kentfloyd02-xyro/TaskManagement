@@ -274,7 +274,7 @@ const ShareDataModal = ({ isOpen, onClose, type = 'schedule', itemIds = [], item
                   6-Character Share Code
                 </p>
                 <div className="flex items-center justify-center gap-3">
-                  <span className="text-3xl font-black font-mono tracking-[0.25em] text-blue-600 dark:text-blue-400 select-all">
+                  <span className="text-2xl sm:text-3xl font-black font-mono tracking-[0.18em] sm:tracking-[0.25em] text-teal-600 dark:text-teal-400 select-all">
                     {createdShare.code}
                   </span>
                   <button

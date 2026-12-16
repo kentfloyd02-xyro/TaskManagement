@@ -571,8 +571,8 @@ const ExamReviewer = () => {
             );
           })()}
 
-          {/* Category Tabs: QUIZ vs EXAM vs ANSWER KEYS vs HISTORY — Clean Precision Segmented Control */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl glass-surface w-full sm:w-auto">
+          {/* Category Tabs: 2x2 grid on mobile phones, sleek inline segmented control on tablet/desktop */}
+          <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-2xl glass-surface w-full sm:w-auto">
             <button
               onClick={() => setActiveCategory('quiz')}
               className={`flex-1 sm:flex-none py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
