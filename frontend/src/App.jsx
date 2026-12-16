@@ -18,6 +18,7 @@ import ExamReviewer from './pages/ExamReviewer';
 import AdminPanel from './pages/AdminPanel';
 import StudyHub from './pages/StudyHub';
 import Schedule from './pages/Schedule';
+import ShareHub from './pages/ShareHub';
 
 // Protected Route Guard
 const ProtectedRoute = ({ children }) => {
@@ -114,6 +115,7 @@ function App() {
               <Route path="/projects" element={<Projects />} />
               <Route path="/archive" element={<ArchiveVault />} />
               <Route path="/exam" element={<ExamReviewer />} />
+              <Route path="/share" element={<ShareHub />} />
               <Route path="/admin" element={<AdminPanel />} />
               <Route path="/settings" element={<Settings />} />
             </Route>

@@ -17,6 +17,9 @@ const DynamicIslandNotification = () => {
     } else if (islandNotification.target === 'reviewer') {
       setReviewerTask((prev) => ({ ...prev, isOpen: true, isMinimized: false }));
       navigate('/exam');
+    } else if (islandNotification.target === 'share') {
+      navigate('/share');
+      dismissIsland();
     }
   };
 

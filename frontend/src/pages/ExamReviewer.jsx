@@ -26,8 +26,10 @@ import {
   Play,
   History,
   Eye,
+  Share2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import ShareDataModal from '../components/share/ShareDataModal';
 
 const PROGRESS_KEY_PREFIX = 'student_planner_exam_prog_';
 const HISTORY_CACHE_KEY = 'student_planner_exam_history_v1';
@@ -85,6 +87,7 @@ const ExamReviewer = () => {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [activeHistoryItem, setActiveHistoryItem] = useState(null);
   const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'wrong' | 'correct'
+  const [shareTarget, setShareTarget] = useState(null); // { id, label }
 
   const outletContext = useOutletContext();
   const { reviewerTask, setReviewerTask } = useGlobalTasks();
@@ -760,6 +763,16 @@ const ExamReviewer = () => {
                             </button>
                           )}
                           <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShareTarget({ id: mat._id, label: `${mat.subject} — ${mat.title}` });
+                            }}
+                            className="p-1 rounded-md text-slate-400 hover:text-blue-500 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                            title="Share reviewer to classmates"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
                             onClick={(e) => handleDeleteMaterial(e, mat._id)}
                             className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
                             title="Delete reviewer"
@@ -1311,6 +1324,14 @@ const ExamReviewer = () => {
         </div>
       )}
 
+      {/* Share Reviewer Modal */}
+      <ShareDataModal
+        isOpen={Boolean(shareTarget)}
+        onClose={() => setShareTarget(null)}
+        type="reviewer"
+        itemIds={shareTarget ? [shareTarget.id] : []}
+        itemLabel={shareTarget?.label || ''}
+      />
     </div>
   );
 };

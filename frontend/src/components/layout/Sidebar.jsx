@@ -23,6 +23,7 @@ import {
   Smile,
   RefreshCw,
   Database,
+  Share2,
 } from 'lucide-react';
 import { useOffline } from '../../context/OfflineContext';
 import UserAvatar from '../common/UserAvatar';
@@ -80,6 +81,7 @@ const Sidebar = ({ onQuickAddClick }) => {
     { name: 'Subjects', href: '/subjects', icon: BookOpen },
     { name: 'Projects', href: '/projects', icon: FolderGit2 },
     { name: 'Exam Reviewer', href: '/exam', icon: BookOpen },
+    { name: 'Share Hub', href: '/share', icon: Share2 },
     { name: 'Archive Vault', href: '/archive', icon: Archive },
     ...(isAdmin
       ? [{ name: 'Admin Console', href: '/admin', icon: ShieldCheck, isAdmin: true }]

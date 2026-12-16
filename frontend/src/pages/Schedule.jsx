@@ -15,8 +15,10 @@ import {
   AlertCircle,
   Smartphone,
   Volume2,
+  Share2,
 } from 'lucide-react';
 import { useGlobalTasks } from '../context/GlobalTaskContext';
+import ShareDataModal from '../components/share/ShareDataModal';
 
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -25,6 +27,7 @@ const Schedule = () => {
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
   const [pushStatus, setPushStatus] = useState('default'); // 'default', 'granted', 'denied'
   const [feedback, setFeedback] = useState('');
 
@@ -218,6 +221,16 @@ const Schedule = () => {
           >
             <Volume2 className="w-3.5 h-3.5 animate-pulse" />
             <span>Test Alarm Siren</span>
+          </button>
+
+          {/* Share Schedule Button */}
+          <button
+            onClick={() => setIsShareOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80 hover:bg-blue-100 dark:hover:bg-blue-900/50 active:scale-95 transition-all cursor-pointer"
+            title="I-share ang iyong Weekly Class Schedule sa classmates"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share Schedule</span>
           </button>
 
           <button
@@ -496,6 +509,13 @@ const Schedule = () => {
           </div>
         </div>
       )}
+      {/* Share Class Schedule Modal */}
+      <ShareDataModal
+        isOpen={isShareOpen}
+        onClose={() => setIsShareOpen(false)}
+        type="schedule"
+        itemLabel={`Weekly Class Timetable (${schedules.length} Classes)`}
+      />
     </div>
   );
 };

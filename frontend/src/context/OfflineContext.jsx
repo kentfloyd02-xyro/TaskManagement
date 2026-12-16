@@ -121,6 +121,22 @@ export const OfflineProvider = ({ children }) => {
 
     socket.on('sync_data_changed', handleSocketDataChanged);
 
+    // Live incoming share notification from a classmate
+    const handleShareReceived = (payload) => {
+      window.dispatchEvent(
+        new CustomEvent('student-planner-island-notif', {
+          detail: {
+            id: 'share_' + Date.now(),
+            type: 'success',
+            title: `📩 Shared by ${payload?.senderName || 'Classmate'}`,
+            subtitle: `${payload?.title || 'New shared data'} — Open Share Hub to import!`,
+            target: 'share',
+          },
+        })
+      );
+    };
+    socket.on('share_received', handleShareReceived);
+
     // 4. Periodic background sync: checks every 15 seconds while online
     const interval = setInterval(() => {
       const token = localStorage.getItem('student_token') || sessionStorage.getItem('student_token');
@@ -142,6 +158,7 @@ export const OfflineProvider = ({ children }) => {
       window.removeEventListener('focus', handleFocus);
       socket.off('connect', joinUserRoom);
       socket.off('sync_data_changed', handleSocketDataChanged);
+      socket.off('share_received', handleShareReceived);
       clearInterval(interval);
     };
   }, []);
