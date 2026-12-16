@@ -183,16 +183,16 @@ const Schedule = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-200/70 dark:border-slate-800/70">
         <div>
-          <h1 className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <span className="p-2 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25">
+          <h1 className="font-display text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-3">
+            <span className="p-2.5 rounded-2xl bg-gradient-to-br from-blue-600 via-sky-500 to-teal-400 text-white shadow-lg shadow-teal-500/20">
               <Calendar className="w-5 h-5" />
             </span>
-            Weekly Class Timetable & Schedule
+            Class Timetable & Schedule
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Monitor lecture times, rooms, and receive real phone push alerts 15 minutes before class.
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            Monitor lecture times, rooms, and receive real phone alerts 15 minutes before class.
           </p>
         </div>
 
@@ -226,7 +226,7 @@ const Schedule = () => {
           {/* Share Schedule Button */}
           <button
             onClick={() => setIsShareOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80 hover:bg-blue-100 dark:hover:bg-blue-900/50 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-teal-500/12 text-teal-700 dark:text-teal-300 border border-teal-500/25 hover:bg-teal-500/20 active:scale-95 transition-all cursor-pointer"
             title="I-share ang iyong Weekly Class Schedule sa classmates"
           >
             <Share2 className="w-3.5 h-3.5" />
@@ -235,10 +235,10 @@ const Schedule = () => {
 
           <button
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:opacity-90 shadow-md shadow-blue-500/20 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold btn-luxury cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Class Schedule</span>
+            <span>Add Class</span>
           </button>
         </div>
       </div>

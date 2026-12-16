@@ -463,16 +463,16 @@ const ExamReviewer = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-200/70 dark:border-slate-800/70">
         <div>
-          <h1 className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <span className="p-2 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25">
+          <h1 className="font-display text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-3">
+            <span className="p-2.5 rounded-2xl bg-gradient-to-br from-blue-600 via-sky-500 to-teal-400 text-white shadow-lg shadow-teal-500/20">
               <BookOpen className="w-5 h-5" />
             </span>
-            AI Smart Reviewer & Exam Simulator
+            Smart Reviewer & Exam Simulator
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Generate customized Quizzes & Major Exams from your slides, PDF, & Word notes.
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            Generate tailored quizzes and major exams from your PDF, DOCX, PPTX, and lecture notes.
           </p>
         </div>
 
@@ -484,13 +484,13 @@ const ExamReviewer = () => {
                 ...prev,
                 isOpen: true,
                 isMinimized: false,
-                category: activeCategory,
+                category: activeCategory === 'history' ? 'quiz' : activeCategory,
               }))
             }
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:opacity-90 shadow-md shadow-blue-500/20 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold btn-luxury cursor-pointer"
           >
             <Upload className="w-4 h-4" />
-            <span>Upload File & Generate</span>
+            <span>Upload & Generate</span>
           </button>
         </div>
       </div>
@@ -545,40 +545,42 @@ const ExamReviewer = () => {
             );
           })()}
 
-          {/* Category Tabs: QUIZ vs EXAM vs HISTORY */}
-          <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60 max-w-lg">
+          {/* Category Tabs: QUIZ vs EXAM vs HISTORY — Clean Precision Segmented Control */}
+          <div className="inline-flex items-center gap-1 p-1 rounded-2xl glass-surface w-full sm:w-auto sm:min-w-[420px]">
             <button
               onClick={() => setActiveCategory('quiz')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeCategory === 'quiz'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
-              📝 Quizzes
+              <FileText className={`w-3.5 h-3.5 ${activeCategory === 'quiz' ? 'text-teal-500' : ''}`} />
+              <span>Quizzes</span>
             </button>
             <button
               onClick={() => setActiveCategory('exam')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              className={`flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeCategory === 'exam'
-                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
-              🎓 Major Exams
+              <Award className={`w-3.5 h-3.5 ${activeCategory === 'exam' ? 'text-blue-500' : ''}`} />
+              <span>Major Exams</span>
             </button>
             <button
               onClick={() => setActiveCategory('history')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeCategory === 'history'
-                  ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
               }`}
             >
-              <History className="w-3.5 h-3.5" />
+              <History className={`w-3.5 h-3.5 ${activeCategory === 'history' ? 'text-teal-500' : ''}`} />
               <span>History</span>
               {historyItems.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-black">
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] tabular-nums bg-teal-500/15 text-teal-600 dark:text-teal-300 font-bold">
                   {historyItems.length}
                 </span>
               )}

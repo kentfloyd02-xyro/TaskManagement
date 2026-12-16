@@ -159,16 +159,16 @@ const ShareHub = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-200/70 dark:border-slate-800/70">
         <div>
-          <h1 className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
-            <span className="p-2 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25">
+          <h1 className="font-display text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-3">
+            <span className="p-2.5 rounded-2xl bg-gradient-to-br from-blue-600 via-sky-500 to-teal-400 text-white shadow-lg shadow-teal-500/20">
               <Share2 className="w-5 h-5" />
             </span>
             Classmate Share Hub
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Mag-share o mag-import ng Class Schedule, Quizzes, Exam Reviewers, Subjects, at Tasks gamit ang Share Code o Direct Send.
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            Share or import Class Schedules, Quizzes, Exam Reviewers, Subjects, and Tasks via 6-character code or direct send.
           </p>
         </div>
       </div>

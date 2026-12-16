@@ -151,7 +151,7 @@ const Dashboard = () => {
           <UserAvatar user={user} size="xl" className="ring-4 ring-white/80 dark:ring-slate-800/90 shadow-lg" />
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-500/12 border border-blue-500/20 text-blue-600 dark:text-blue-400">
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-500/12 border border-teal-500/25 text-teal-700 dark:text-teal-300">
                 {user?.yearLevel || 'College Student'}
               </span>
               <span className="text-xs font-medium text-slate-400 dark:text-slate-500">•</span>
@@ -159,8 +159,8 @@ const Dashboard = () => {
                 {user?.course || 'Student Planner'}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Welcome back, {user?.name ? user.name.split(' ')[0] : 'Student'}!
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Welcome back, {user?.name ? user.name.split(' ')[0] : 'Student'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
               Monitor term milestones, upcoming assignment deadlines, and course workloads.
@@ -198,12 +198,12 @@ const Dashboard = () => {
           className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-1"
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Active Tasks</span>
-            <div className="p-1.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Active Tasks</span>
+            <div className="p-1.5 rounded-xl bg-teal-500/12 text-teal-600 dark:text-teal-400">
               <CheckCircle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+          <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {summary?.statusCounts?.totalActive || 0}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
@@ -216,12 +216,12 @@ const Dashboard = () => {
           className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-2"
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Urgent & High</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Urgent & High</span>
             <div className="p-1.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
               <AlertCircle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
+          <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-rose-600 dark:text-rose-400 tracking-tight">
             {(summary?.priorityCounts?.Urgent || 0) + (summary?.priorityCounts?.High || 0)}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Immediate focus needed</div>
@@ -232,12 +232,12 @@ const Dashboard = () => {
           className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-3"
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Enrolled Subjects</span>
-            <div className="p-1.5 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Enrolled Subjects</span>
+            <div className="p-1.5 rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400">
               <BookOpen className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+          <div className="font-display tabular-nums text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {summary?.totalSubjects || 0}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Courses this semester</div>
@@ -248,12 +248,12 @@ const Dashboard = () => {
           className="spotlight-card p-5 rounded-2xl animate-fade-in-up stagger-4"
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Overdue</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Overdue</span>
             <div className="p-1.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className={`text-2xl md:text-3xl font-black tracking-tight ${summary?.overdueCount > 0 ? 'text-amber-500' : 'text-slate-900 dark:text-white'}`}>
+          <div className={`font-display tabular-nums text-2xl md:text-3xl font-extrabold tracking-tight ${summary?.overdueCount > 0 ? 'text-amber-500' : 'text-slate-900 dark:text-white'}`}>
             {summary?.overdueCount || 0}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">Past due submissions</div>

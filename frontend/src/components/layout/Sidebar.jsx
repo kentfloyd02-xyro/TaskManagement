@@ -141,67 +141,86 @@ const Sidebar = ({ onQuickAddClick }) => {
 
       {/* Main Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white/90 dark:bg-[#0c121e]/90 backdrop-blur-xl border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white/88 dark:bg-[#080d19]/90 backdrop-blur-2xl border-r border-slate-200/70 dark:border-slate-800/70 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div>
-          {/* Logo Brand */}
-          <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-100 dark:border-slate-800/60">
-            <img
-              src="/logo.png"
-              alt="Student Planner Logo"
-              className="w-10 h-10 rounded-2xl object-cover shadow-lg shadow-blue-500/25 ring-2 ring-blue-500/20"
-            />
+        <div className="overflow-y-auto">
+          {/* Logo Brand Lockup */}
+          <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-200/60 dark:border-slate-800/60">
+            <div className="p-0.5 rounded-2xl bg-gradient-to-br from-teal-400/40 via-blue-500/30 to-transparent shadow-lg shadow-teal-500/10">
+              <img
+                src="/logo.png"
+                alt="Student Planner Logo"
+                className="w-10 h-10 rounded-[14px] object-cover"
+              />
+            </div>
             <div>
-              <h1 className="font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">Student Planner</h1>
-              <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" /> Academic Engine
+              <h1 className="font-display font-extrabold text-[15px] text-slate-900 dark:text-white tracking-tight leading-tight">
+                Student Planner
+              </h1>
+              <p className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 tracking-wide uppercase mt-0.5">
+                Academic Suite
               </p>
             </div>
           </div>
 
           {/* Quick Add Button */}
-          <div className="px-4 pt-5 pb-3">
+          <div className="px-4 pt-4 pb-2.5">
             <button
               onClick={() => {
                 if (onQuickAddClick) onQuickAddClick();
                 setIsOpen(false);
               }}
-              className="w-full group flex items-center justify-center gap-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-2.5 px-4 rounded-xl shadow-md shadow-blue-500/25 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98] transition-all cursor-pointer text-sm"
+              className="w-full group flex items-center justify-center gap-2 btn-luxury font-semibold py-2.5 px-4 rounded-xl cursor-pointer text-xs tracking-wide"
             >
               <PlusCircle className="w-4 h-4 transition-transform group-hover:rotate-90 duration-200" />
-              <span>Quick Add Task</span>
+              <span>New Task</span>
             </button>
           </div>
 
-          {/* Nav Links */}
-          <nav className="px-3 py-2 space-y-1">
+          {/* Nav Links — Architectural Linear/Stripe style */}
+          <nav className="px-3 py-2 space-y-0.5">
             {navigation.map((item) => (
               <NavLink
                 key={item.name}
                 to={item.href}
                 onClick={() => setIsOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-150 ${
+                  `relative flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-[13px] transition-all duration-150 ${
                     isActive
                       ? item.isAdmin
-                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold shadow-sm shadow-amber-500/30'
-                        : 'bg-blue-600 text-white font-semibold shadow-sm shadow-blue-500/30'
+                        ? 'bg-amber-500/14 text-amber-700 dark:text-amber-300 border border-amber-500/25 font-semibold'
+                        : 'bg-gradient-to-r from-teal-500/14 via-blue-500/10 to-transparent text-slate-900 dark:text-white border border-teal-500/25 font-semibold shadow-[0_1px_0_rgba(255,255,255,0.04)_inset]'
                       : item.isAdmin
-                      ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'text-amber-600 dark:text-amber-400/90 hover:bg-amber-500/10 font-semibold border border-transparent'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
                   }`
                 }
               >
-                <div className="flex items-center gap-3">
-                  <item.icon className="w-4 h-4" />
-                  <span>{item.name}</span>
-                </div>
-                {item.isAdmin && (
-                  <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-400 text-amber-950 shadow-2xs">
-                    Admin
-                  </span>
+                {({ isActive }) => (
+                  <>
+                    {isActive && !item.isAdmin && (
+                      <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-gradient-to-b from-teal-400 to-blue-500" />
+                    )}
+                    <div className="flex items-center gap-3">
+                      <item.icon
+                        className={`w-4 h-4 transition-colors ${
+                          isActive
+                            ? item.isAdmin
+                              ? 'text-amber-500'
+                              : 'text-teal-600 dark:text-teal-400'
+                            : 'opacity-75'
+                        }`}
+                      />
+                      <span>{item.name}</span>
+                    </div>
+                    {item.isAdmin && (
+                      <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                        Admin
+                      </span>
+                    )}
+                  </>
                 )}
               </NavLink>
             ))}

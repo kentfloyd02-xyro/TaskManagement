@@ -4,58 +4,106 @@
 
 @layer base {
   :root {
-    --surface-base: #f8fafc;
+    --surface-base: #f5f7fb;
     --surface-elevated: #ffffff;
-    --surface-glass: rgba(255, 255, 255, 0.78);
-    --border-subtle: rgba(148, 163, 184, 0.22);
-    --border-hover: rgba(59, 130, 246, 0.35);
-    --accent-primary: #2563eb;
-    --spotlight-glow: rgba(37, 99, 235, 0.12);
-    --spotlight-border: rgba(59, 130, 246, 0.55);
-    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    --surface-glass: rgba(255, 255, 255, 0.82);
+    --surface-sidebar: rgba(255, 255, 255, 0.88);
+    --border-subtle: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --border-hover: rgba(20, 184, 166, 0.45);
+    --brand-sapphire: #2563eb;
+    --brand-teal: #14b8a6;
+    --brand-mint: #2dd4bf;
+    --spotlight-glow: rgba(20, 184, 166, 0.10);
+    --spotlight-border: rgba(37, 99, 235, 0.48);
+    --shadow-card: 0 1px 2px rgba(11, 23, 48, 0.04), 0 10px 30px -14px rgba(11, 23, 48, 0.08);
   }
 
   html.dark {
-    --surface-base: #070b14;
-    --surface-elevated: #0d1322;
-    --surface-glass: rgba(13, 19, 34, 0.72);
-    --border-subtle: rgba(148, 163, 184, 0.12);
-    --border-hover: rgba(96, 165, 250, 0.38);
-    --accent-primary: #3b82f6;
-    --spotlight-glow: rgba(96, 165, 250, 0.19);
-    --spotlight-border: rgba(96, 165, 250, 0.7);
-    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+    --surface-base: #060a13;
+    --surface-elevated: #0b1222;
+    --surface-glass: rgba(11, 18, 34, 0.72);
+    --surface-sidebar: rgba(8, 13, 25, 0.86);
+    --border-subtle: rgba(148, 163, 184, 0.10);
+    --border-strong: rgba(148, 163, 184, 0.18);
+    --border-hover: rgba(45, 212, 191, 0.36);
+    --brand-sapphire: #3b82f6;
+    --brand-teal: #2dd4bf;
+    --brand-mint: #5eead4;
+    --spotlight-glow: rgba(45, 212, 191, 0.13);
+    --spotlight-border: rgba(45, 212, 191, 0.62);
+    --shadow-card:
+      0 1px 0 rgba(255, 255, 255, 0.05) inset,
+      0 16px 40px -16px rgba(0, 0, 0, 0.75);
   }
 }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em;
   background-color: var(--surface-base);
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(59, 130, 246, 0.06), transparent),
-    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(99, 102, 241, 0.05), transparent);
+    radial-gradient(ellipse 70% 45% at 15% -5%, rgba(20, 184, 166, 0.07), transparent 65%),
+    radial-gradient(ellipse 65% 45% at 88% -5%, rgba(37, 99, 235, 0.07), transparent 65%);
   background-attachment: fixed;
-  color: #0f172a;
+  color: #0b1222;
 }
 
 html.dark body {
   background-color: var(--surface-base);
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(59, 130, 246, 0.11), transparent),
-    radial-gradient(ellipse 50% 40% at 90% 10%, rgba(99, 102, 241, 0.08), transparent);
+    radial-gradient(ellipse 70% 45% at 12% -5%, rgba(45, 212, 191, 0.085), transparent 60%),
+    radial-gradient(ellipse 65% 45% at 88% -5%, rgba(37, 99, 235, 0.11), transparent 60%);
   background-attachment: fixed;
   color: #f1f5f9;
 }
 
-/* Restrained SaaS Glassmorphism */
+h1, h2, h3, .font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Signature Obsidian Sapphire & Mint Teal Brand Button */
+.btn-luxury {
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 55%, #14b8a6 100%);
+  color: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 8px 20px -6px rgba(37, 99, 235, 0.45);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s ease,
+              filter 0.2s ease;
+}
+
+.btn-luxury:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.28) inset,
+    0 12px 26px -6px rgba(20, 184, 166, 0.42);
+}
+
+.btn-luxury:active {
+  transform: scale(0.98);
+}
+
+/* Restrained Specular Glassmorphism */
 .glass-panel,
 .glass-surface {
   background: var(--surface-glass);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
 }
