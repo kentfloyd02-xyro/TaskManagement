@@ -27,9 +27,11 @@ import {
   History,
   Eye,
   Share2,
+  KeyRound,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import ShareDataModal from '../components/share/ShareDataModal';
+import AnswerKeyTableView from '../components/reviewer/AnswerKeyTableView';
 
 const PROGRESS_KEY_PREFIX = 'student_planner_exam_prog_';
 const HISTORY_CACHE_KEY = 'student_planner_exam_history_v1';
@@ -89,6 +91,10 @@ const ExamReviewer = () => {
   const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'wrong' | 'correct'
   const [shareTarget, setShareTarget] = useState(null); // { id, label }
 
+  // Separated Questionnaire & Table of Answer Key view (independent from History)
+  const [allMaterials, setAllMaterials] = useState([]);
+  const [activeAnswerKeyMaterial, setActiveAnswerKeyMaterial] = useState(null);
+
   const outletContext = useOutletContext();
   const { reviewerTask, setReviewerTask } = useGlobalTasks();
 
@@ -106,12 +112,18 @@ const ExamReviewer = () => {
 
   // Load saved materials from backend
   const fetchMaterials = async () => {
-    if (activeCategory === 'history') return;
     try {
       setLoadingMaterials(true);
-      const res = await client.get(`/reviewer/materials?category=${activeCategory}`);
-      if (res.data?.success) {
-        setMaterials(res.data.data || []);
+      if (activeCategory === 'quiz' || activeCategory === 'exam') {
+        const res = await client.get(`/reviewer/materials?category=${activeCategory}`);
+        if (res.data?.success) {
+          setMaterials(res.data.data || []);
+        }
+      }
+      // Also keep full list updated for the dedicated Answer Keys tab
+      const allRes = await client.get('/reviewer/materials');
+      if (allRes.data?.success) {
+        setAllMaterials(allRes.data.data || []);
       }
     } catch (err) {
       console.error('Failed to fetch materials', err);
@@ -328,8 +340,22 @@ const ExamReviewer = () => {
     }
   }, [activeMaterial, currentQuestionIndex, savedAnswers, score, timeLeft, identificationInput, isSessionCompleted]);
 
-  // Automatically launch generated reviewer when background creation completes
+  // Automatically launch generated reviewer OR Answer Key Table when background creation completes
   useEffect(() => {
+    if (reviewerTask.viewAnswerKeyData) {
+      fetchMaterials();
+      setActiveMaterial(null);
+      setActiveHistoryItem(null);
+      setActiveAnswerKeyMaterial(reviewerTask.viewAnswerKeyData);
+      setReviewerTask((prev) => ({
+        ...prev,
+        viewAnswerKeyData: null,
+        isOpen: false,
+        isMinimized: false,
+      }));
+      return;
+    }
+
     if (reviewerTask.generatedData) {
       if (reviewerTask.generatedData.category && reviewerTask.generatedData.category !== activeCategory) {
         setActiveCategory(reviewerTask.generatedData.category);
@@ -343,7 +369,7 @@ const ExamReviewer = () => {
         isMinimized: false,
       }));
     }
-  }, [reviewerTask.generatedData]);
+  }, [reviewerTask.generatedData, reviewerTask.viewAnswerKeyData]);
 
   // Delete material from DB
   const handleDeleteMaterial = async (e, id) => {
@@ -496,7 +522,7 @@ const ExamReviewer = () => {
       </div>
 
       {/* VIEW 1: HOME / SELECTION MENU */}
-      {!activeMaterial && !activeHistoryItem && (
+      {!activeMaterial && !activeHistoryItem && !activeAnswerKeyMaterial && (
         <div className="space-y-6">
           {/* Active In-Progress Exam Resume Banner */}
           {(() => {
@@ -545,11 +571,11 @@ const ExamReviewer = () => {
             );
           })()}
 
-          {/* Category Tabs: QUIZ vs EXAM vs HISTORY — Clean Precision Segmented Control */}
-          <div className="inline-flex items-center gap-1 p-1 rounded-2xl glass-surface w-full sm:w-auto sm:min-w-[420px]">
+          {/* Category Tabs: QUIZ vs EXAM vs ANSWER KEYS vs HISTORY — Clean Precision Segmented Control */}
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl glass-surface w-full sm:w-auto">
             <button
               onClick={() => setActiveCategory('quiz')}
-              className={`flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 sm:flex-none py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeCategory === 'quiz'
                   ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
@@ -560,7 +586,7 @@ const ExamReviewer = () => {
             </button>
             <button
               onClick={() => setActiveCategory('exam')}
-              className={`flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 sm:flex-none py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeCategory === 'exam'
                   ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
@@ -570,8 +596,24 @@ const ExamReviewer = () => {
               <span>Major Exams</span>
             </button>
             <button
+              onClick={() => setActiveCategory('answer_keys')}
+              className={`flex-1 sm:flex-none py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeCategory === 'answer_keys'
+                  ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <KeyRound className={`w-3.5 h-3.5 ${activeCategory === 'answer_keys' ? 'text-teal-500' : ''}`} />
+              <span>Answer Keys</span>
+              {allMaterials.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] tabular-nums bg-teal-500/15 text-teal-600 dark:text-teal-300 font-bold">
+                  {allMaterials.length}
+                </span>
+              )}
+            </button>
+            <button
               onClick={() => setActiveCategory('history')}
-              className={`flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 sm:flex-none py-2 px-3.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeCategory === 'history'
                   ? 'bg-gradient-to-r from-blue-600/15 to-teal-500/15 text-slate-900 dark:text-white border border-teal-500/30 shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
@@ -587,8 +629,77 @@ const ExamReviewer = () => {
             </button>
           </div>
 
-          {/* HISTORY TAB PANEL (Review past exams without retaking) */}
-          {activeCategory === 'history' ? (
+          {/* DEDICATED ANSWER KEYS TAB PANEL (Separated Questionnaire & Table of Answer Key) */}
+          {activeCategory === 'answer_keys' ? (
+            <div className="glass-surface rounded-3xl p-6 md:p-8 space-y-5">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                    Questionnaire & Answer Key Tables
+                  </h2>
+                  <span className="text-xs font-bold tabular-nums px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300">
+                    {allMaterials.length}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                  Naka-separate agad ang Questionnaire at Table of Answer Key ng bawat na-upload mong file — buksan anumang oras nang hindi na kailangang mag-take ng exam.
+                </p>
+              </div>
+
+              {allMaterials.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {allMaterials.map((mat) => (
+                    <div
+                      key={mat._id}
+                      onClick={() => setActiveAnswerKeyMaterial(mat)}
+                      className="spotlight-card p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teal-500/12 text-teal-700 dark:text-teal-300 border border-teal-500/20">
+                            {mat.category === 'exam' ? 'Major Exam' : 'Quiz'}
+                          </span>
+                          <span className="text-[11px] font-mono font-bold tabular-nums text-slate-400">
+                            {mat.questions?.length || mat.questionCount} Keys
+                          </span>
+                        </div>
+                        <div>
+                          <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white truncate">
+                            {mat.subject}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {mat.title}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400 font-medium">
+                          Questionnaire + Table
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-bold text-teal-600 dark:text-teal-400">
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>Open Key Table</span>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-10 text-center rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="w-12 h-12 mx-auto rounded-2xl bg-teal-500/12 flex items-center justify-center text-teal-500">
+                    <KeyRound className="w-6 h-6" />
+                  </div>
+                  <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
+                    Wala pang na-upload na reviewer file.
+                  </h4>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    Mag-upload ng PDF, DOCX, PPTX, o TXT at awtomatikong gagawa ang AI ng hiwalay na Questionnaire at Table of Answer Key.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : activeCategory === 'history' ? (
             <div className="glass-surface rounded-3xl p-6 md:p-8 space-y-5">
               <div className="flex items-center justify-between">
                 <div>
@@ -767,6 +878,16 @@ const ExamReviewer = () => {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
+                              setActiveAnswerKeyMaterial(mat);
+                            }}
+                            className="p-1 rounded-md text-slate-400 hover:text-teal-500 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                            title="View Questionnaire & Table of Answer Key"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setShareTarget({ id: mat._id, label: `${mat.subject} — ${mat.title}` });
                             }}
                             className="p-1 rounded-md text-slate-400 hover:text-blue-500 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
@@ -852,6 +973,18 @@ const ExamReviewer = () => {
           </div>
           )}
         </div>
+      )}
+
+      {/* VIEW 1.25: SEPARATED QUESTIONNAIRE & TABLE OF ANSWER KEY */}
+      {!activeMaterial && activeAnswerKeyMaterial && (
+        <AnswerKeyTableView
+          material={activeAnswerKeyMaterial}
+          onBack={() => setActiveAnswerKeyMaterial(null)}
+          onStartExam={(mat) => {
+            setActiveAnswerKeyMaterial(null);
+            handleStartCustomMaterial(mat);
+          }}
+        />
       )}
 
       {/* VIEW 1.5: READ-ONLY HISTORY ANSWER REVIEWER (NO RETAKE NEEDED) */}

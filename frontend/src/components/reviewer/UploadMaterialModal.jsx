@@ -839,25 +839,46 @@ const UploadMaterialModal = ({ isOpen, onClose, onSuccess, initialCategory = 'qu
                   </button>
                 )}
                 {resultPopup.type === 'success' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const firstData = resultPopup.firstSuccess;
-                      setResultPopup(null);
-                      setFileItems([]);
-                      setReviewerTask((prev) => ({
-                        ...prev,
-                        isOpen: false,
-                        isMinimized: false,
-                        generating: false,
-                        generatedData: firstData,
-                      }));
-                      onClose();
-                    }}
-                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-extrabold shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
-                  >
-                    {resultPopup.items?.length > 1 ? 'Open First Reviewer' : 'Start Reviewer Now'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstData = resultPopup.firstSuccess;
+                        setResultPopup(null);
+                        setFileItems([]);
+                        setReviewerTask((prev) => ({
+                          ...prev,
+                          isOpen: false,
+                          isMinimized: false,
+                          generating: false,
+                          generatedData: firstData,
+                        }));
+                        onClose();
+                      }}
+                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-extrabold shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
+                    >
+                      {resultPopup.items?.length > 1 ? 'Open First Reviewer' : 'Start Reviewer Now'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstData = resultPopup.firstSuccess;
+                        setResultPopup(null);
+                        setFileItems([]);
+                        setReviewerTask((prev) => ({
+                          ...prev,
+                          isOpen: false,
+                          isMinimized: false,
+                          generating: false,
+                          viewAnswerKeyData: firstData,
+                        }));
+                        onClose();
+                      }}
+                      className="w-full py-2.5 rounded-2xl bg-teal-500/12 border border-teal-500/25 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 text-xs font-bold transition-all cursor-pointer"
+                    >
+                      View Questionnaire & Answer Key Table
+                    </button>
+                  </>
                 )}
 
                 {resultPopup.type === 'partial' && (
